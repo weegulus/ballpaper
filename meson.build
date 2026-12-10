@@ -63,7 +63,7 @@ community_sources = files(
   'data/transitions/community/workspace-wipe.glsl')
 community_header = custom_target('community-shaders', input: community_sources, output: 'community_shaders.h',
   command: [find_program('python3'), files('scripts/embed_shaders.py'), '@OUTPUT@', '@INPUT@'])
-native = static_library('ballpaper-native', 'src/runtime.cpp', 'src/decoder.cpp', 'src/transition.cpp', 'src/custom_transition.cpp', 'src/studio_transition.cpp', studio_header, 'src/community_transition.cpp', community_header,
+native = static_library('ballpaper-native', 'src/runtime.cpp', 'src/decoder.cpp', 'src/desktop_launcher.cpp', 'src/transition.cpp', 'src/custom_transition.cpp', 'src/studio_transition.cpp', studio_header, 'src/community_transition.cpp', community_header,
   dependencies: [noctalia_ui_dep, dependency('libwebp'), common_dep])
 native_dep = declare_dependency(link_with: native,
   dependencies: [noctalia_ui_dep, dependency('libwebp'), common_dep])
@@ -82,7 +82,7 @@ test('helpers-palettes-providers', executable('core-test', 'tests/core_test.cpp'
 test('theme-targets', executable('theme-targets-test', 'tests/theme_targets_test.cpp', dependencies: common_dep))
 test('noctalia-favorites', executable('noctalia-favorites-test', 'tests/noctalia_favorites_test.cpp', dependencies: common_dep))
 test('image-adjustments', executable('image-adjustments-test', 'tests/image_adjustments_test.cpp', dependencies: common_dep))
-test('appearance', executable('appearance-test', 'tests/appearance_test.cpp', dependencies: common_dep))
+test('appearance', executable('appearance-test', 'tests/appearance_test.cpp', dependencies: native_dep))
 test('app-palette', executable('app-palette-test', 'tests/app_palette_test.cpp', dependencies: common_dep))
 test('transition-configuration', executable('transition-config-test', 'tests/transition_config_test.cpp', dependencies: common_dep))
 test('gallery-layout', executable('gallery-layout-test', 'tests/gallery_layout_test.cpp', 'src/gallery_layout.cpp', include_directories: include_directories('src')))

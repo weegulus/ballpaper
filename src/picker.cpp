@@ -13,6 +13,7 @@
 #include "slices.h"
 #include "layer_config.h"
 #include "appearance.h"
+#include "desktop_launcher.h"
 #include "app_palette.h"
 #include "decoder.h"
 #include "image_adjustments.h"
@@ -1106,7 +1107,7 @@ private:
   }
   void sidebarLogo(int choice, float x, float y, int size) {
     if (choice != 0) {
-      const auto path = pickerAsset("logos/ballpaper-logo-" + std::to_string(choice) + ".png");
+      const auto path = sidebarLogoAsset(choice);
       // Resample once to the output's buffer pixels, including at fractional scales.
       const int targetSize = static_cast<int>(window.bufferWidthFor(size));
       if (thumbnail(path.string(), x, y, size, size, 0, targetSize)) return;
@@ -1193,8 +1194,26 @@ private:
   void changeOpacity(float delta) { appearance.opacity = std::clamp(appearance.opacity + delta, 0.0F, 100.0F); previewAppearance(); }
   void changeFrosting(float delta) { appearance.frosting = std::clamp(appearance.frosting + delta, 0.0F, 100.0F); previewAppearance(); }
   void saveAppAppearance() {
-    try { saveAppearance(appearance); savedAppearance = appearance; appearanceStatus = "Appearance saved."; }
-    catch (const std::exception& e) { appearanceStatus = e.what(); }
+    try {
+      saveAppearance(appearance);
+      savedAppearance = appearance;
+      appearanceStatus = "Appearance saved.";
+    } catch (const std::exception& e) {
+      appearanceStatus = e.what();
+      invalidate();
+      return;
+    }
+    try {
+      std::string icon = "ballpaper";
+      if (savedAppearance.sidebarLogo != 0) {
+        const auto path = sidebarLogoAsset(savedAppearance.sidebarLogo);
+        if (!fs::is_regular_file(path)) throw std::runtime_error("Logo file is missing");
+        icon = path.string();
+      }
+      setDesktopLauncherIcon(icon);
+    } catch (const std::exception& e) {
+      appearanceStatus = "Appearance saved. Launcher icon update failed: " + std::string(e.what());
+    }
     invalidate();
   }
   bool effectsActive() const { return layerSettings && effectsTab && !effectMenu && !importingEffect; }
@@ -1375,6 +1394,9 @@ private:
       if (fs::exists(directory / name)) return directory / name;
     }
     return fs::path(BALLPAPER_INSTALL_ASSETS).parent_path() / name;
+  }
+  fs::path sidebarLogoAsset(int choice) const {
+    return pickerAsset("logos/ballpaper-logo-" + std::to_string(choice) + ".png");
   }
   void prepareEffectSamples(){
     if(sampleA.ready() && sampleB.ready())return;

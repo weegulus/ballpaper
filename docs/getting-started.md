@@ -76,7 +76,8 @@ colour that follows the saved Ballpaper palette, or leave it unchecked for a
 fixed custom colour. Hex input remains optional.
 
 In **Appearance → Sidebar logo**, choose a logo preview or **Letter B**, then
-click **Save** to update the sidebar.
+click **Save** to update the sidebar and your desktop launcher. **Letter B**
+restores Ballpaper's original launcher icon.
 
 To match Noctalia, start the shell, open **Appearance**, scroll to **Colour source**,
 choose **Noctalia**, and **Save**. Ballpaper connects automatically and follows its
