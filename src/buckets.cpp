@@ -24,13 +24,15 @@ void label(const std::string& s) {
 fs::path bucketsPath(){return configDirectory()/"buckets.json";}
 Json defaultBuckets() {
   return {{"version",1},{"active_bucket","all"},{"buckets",{{"all",{{"name","All wallpapers"},
-    {"members",Json::array()},{"interval_seconds",0},{"order","shuffle"}}}}},{"workspaces",Json::object()}};
+    {"members",Json::array()},{"interval_seconds",0},{"order","shuffle"}}}}},{"workspaces",Json::object()},{"workspace_wallpapers_enabled",false}};
 }
 void validateBuckets(const Json& c) {
   if(c.at("version")!=1 || !c.at("buckets").is_object() || !c.at("workspaces").is_object()
      || c["buckets"].size()>256 || c["workspaces"].size()>256 || !c["buckets"].contains("all"))
     throw std::runtime_error("Invalid bucket configuration");
   if(c.contains("directory") && !fs::path(c.at("directory").get<std::string>()).is_absolute())throw std::runtime_error("Library folder must be absolute");
+  if(c.contains("workspace_wallpapers_enabled") && !c["workspace_wallpapers_enabled"].is_boolean())
+    throw std::runtime_error("Workspace wallpapers must be enabled or disabled");
   const auto duration=c.value("workspace_transition_ms",Json(300));
   if(!duration.is_number_integer() || duration.get<long long>()<0 || duration.get<long long>()>5000)
     throw std::runtime_error("Workspace fade must be 0–5000 milliseconds");
@@ -100,6 +102,7 @@ Json changeBuckets(const Json& op) {
       c["directory"]=dir.string();
     }
     if(action=="directory")return;
+    if(action=="workspace-enabled"){c["workspace_wallpapers_enabled"]=op.at("enabled");return;}
     if(action=="workspace-transition"){c["workspace_transition_ms"]=op.at("milliseconds");return;}
     if(action=="assign" || action=="unassign") {
       const auto key=op.at("workspace").get<std::string>();
@@ -208,12 +211,15 @@ std::string workspaceBindingKey(const Json& c,const Json& w) {
   if(c["workspaces"].contains(identity))return identity;
   return key;
 }
+bool workspaceWallpapersEnabled(const Json& c) {return c.value("workspace_wallpapers_enabled",false);}
 std::string effectiveBucket(const Json& c,const Json& w) {
+  if(!workspaceWallpapersEnabled(c))return c.at("active_bucket");
   const auto key=workspaceBindingKey(c,w);
   if(c["workspaces"].contains(key) && c["workspaces"][key].contains("bucket"))return c["workspaces"][key]["bucket"];
   return c.at("active_bucket");
 }
 std::string layerBucket(const Json& c,const std::string& output) {
+  if(!workspaceWallpapersEnabled(c))return c.at("active_bucket");
   try {
     const auto status=request({{"command","workspaces"}});
     for(const auto& w:status.value("workspaces",Json::array()))

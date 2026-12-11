@@ -18,6 +18,7 @@ std::vector<Item> bucketItems(const Json& config, const std::string& id, const f
 std::string workspaceKey(const Json& workspace);
 std::string workspaceIdentity(const Json& workspace);
 std::string workspaceBindingKey(const Json& config, const Json& workspace);
+bool workspaceWallpapersEnabled(const Json& config);
 std::string effectiveBucket(const Json& config, const Json& workspace);
 std::string layerBucket(const Json& config, const std::string& output);
 bool rotationEnabled(const Json& bucket);

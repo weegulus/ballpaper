@@ -113,6 +113,13 @@ Thumbnail caches regenerate. Update compositor rules to match app ID `ballpaper`
 
 ## Buckets and workspace identity
 
+**Workspaces → Per-workspace wallpapers** is off by default. Enable it explicitly
+to use workspace assignments and wallpaper history. Disabling keeps the current
+wallpaper across workspaces on each display, preserves saved assignments, and
+leaves normal rotation running. The setting is `workspace_wallpapers_enabled` in
+`buckets.json`; missing values also mean off. Script it with
+`ballpaperctl workspaces enable` or `ballpaperctl workspaces disable`.
+
 Workspaces from previous sessions remain listed while they have a saved wallpaper
 assignment. Click **Remove** on an unavailable workspace card to delete its saved
 assignment and remove the card. This keeps your wallpaper files and buckets intact.
@@ -134,7 +141,7 @@ The service draws one random wait per cycle and persists it with the workspace's
 state, so polling and restarts do not redraw it. The existing CLI `rotation`
 command sets a fixed interval.
 
-The library folder recorded when editing buckets supplies the **All wallpapers** catch-all.
+The folder chosen in Library supplies the **All wallpapers** catch-all.
 `ballpaperctl buckets directory PATH` changes that folder for scripted setup.
 
 Each bucket has a **Layer picker style** dropdown. **Use default** follows the

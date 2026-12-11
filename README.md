@@ -247,6 +247,12 @@ invocation. Defaults preserve the original full-height, gapless, straight slices
 
 ### Buckets, workspaces and automatic rotation
 
+Workspace-specific wallpapers are opt-in. **Workspaces → Per-workspace wallpapers**
+defaults to **Off**. While off, workspace changes keep the current wallpaper on
+each display and the normal schedule continues. Turning it back on restores saved
+assignments. The equivalent commands are `ballpaperctl workspaces enable` and
+`ballpaperctl workspaces disable`.
+
 Use **Buckets** to organise wallpapers into overlapping groups. Create a bucket,
 then use **Add files…** to open the desktop's native multi-file chooser, or
 **Select from Library** to choose existing wallpapers. Library's **Select** mode

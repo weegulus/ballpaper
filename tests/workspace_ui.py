@@ -47,6 +47,7 @@ workspaces = 3
     assert not ctl('workspaces',check=False)['ok'],'Test requires a daemon predating workspace support'
     ctl('apply',red);wait_for(lambda:current().get('path')==str(red),'Initial wallpaper not ready')
     ctl('buckets','create','Blue');ctl('buckets','add','Blue',blue)
+    ctl('workspaces','enable')
     # Check socket discovery without XDG_CURRENT_DESKTOP or UMBRIEL_SOCKET as well.
     appenv=dict(env);appenv.pop('UMBRIEL_SOCKET',None);appenv.pop('XDG_CURRENT_DESKTOP',None)
     app=start([str(BIN/'ballpaper'),'--directory',str(LIBRARY)],appenv,'app');time.sleep(1)

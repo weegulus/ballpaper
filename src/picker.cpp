@@ -1748,6 +1748,17 @@ private:
     if(!workspacePage&&!schedulePage)iconButton(left+138,h-60,170,"plus","New bucket",[this]{beginBucketEdit("create");});
   }
   void renderWorkspaces(float left,float area,float h) {
+    const bool enabled=workspaceWallpapersEnabled(bucketConfig);
+    text(*root,left,84,"Per-workspace wallpapers",14,ink,area-112);
+    iconButton(left+area-96,72,96,enabled?"toggle-right":"toggle-left",enabled?"On":"Off",[this,enabled]{
+      if(bucketOperation({{"action","workspace-enabled"},{"enabled",!enabled}}))startAutomation();
+    },enabled);
+    if(!enabled) {
+      paragraph(left,138,"Use the same wallpaper across workspaces on each display. Your normal schedule still runs.",area,14,3);
+      paragraph(left,216,"Turn this on to choose wallpapers or buckets per workspace. Saved assignments are kept while it is off.",area,13,3);
+      text(*root,left,h-38,bucketStatus,12,muted,area);
+      return;
+    }
     const bool connected=compositorWorkspaces.connected;
     auto rows=workspaceRows;
     std::stable_sort(rows.begin(),rows.end(),[](const auto& a,const auto& b){
@@ -1908,7 +1919,7 @@ private:
     endScroll();text(*root,left,h-38,bucketStatus,12,muted,area);
   }
   void renderBuckets(float left,float area,float w,float h) {
-    text(*root,left,84,workspacePage?"A wallpaper or bucket for each workspace.":schedulePage?"Automatic rotation for each bucket, even with this window closed.":"Organise wallpapers into collections. An image can belong to several.",13,muted,area);
+    if(!workspacePage)text(*root,left,84,schedulePage?"Automatic rotation for each bucket, even with this window closed.":"Organise wallpapers into collections. An image can belong to several.",13,muted,area);
     if(!bucketEdit.empty() && bucketEdit!="interval"){renderBucketEditor(left,area,h);return;}
     if(bucketMenu){renderBucketMenu(left,area,h);return;}
     if(workspacePage){renderWorkspaces(left,area,h);return;}

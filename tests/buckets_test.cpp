@@ -27,7 +27,16 @@ int main() {
     require(anonymous!=workspaceKey({{"named",false},{"id","ws-4"},{"session","new-session"},{"output","DP-1"},{"index",2}}),"A reused ID inherited another compositor session's assignment");
     require(workspaceKey({{"named",false},{"output",nullptr},{"index",nullptr}}).empty(),"Detached unnamed workspace gained a selector");
     config=changeBuckets({{"action","assign"},{"workspace",key},{"bucket",quiet}});
+    require(!workspaceWallpapersEnabled(config) && effectiveBucket(config,{{"named",true},{"name","work"}})=="all","Workspace wallpapers were not opt-in");
+    auto legacy=config;legacy.erase("workspace_wallpapers_enabled");
+    require(!workspaceWallpapersEnabled(legacy),"Legacy config silently enabled workspace routing");
+    config=changeBuckets({{"action","workspace-enabled"},{"enabled",true}});
     require(effectiveBucket(config,{{"named",true},{"name","work"}})==quiet,"Workspace bucket ignored");
+    const auto bindings=config["workspaces"];
+    config=changeBuckets({{"action","workspace-enabled"},{"enabled",false}});
+    require(effectiveBucket(config,{{"named",true},{"name","work"}})=="all" && config["workspaces"]==bindings,"Disabling lost assignments or kept routing");
+    require(layerBucket(config,"DP-1")=="all","Disabled layer picker still routed by workspace");
+    config=changeBuckets({{"action","workspace-enabled"},{"enabled",true}});
     changeBuckets({{"action","activate"},{"bucket",quiet}});
     config=changeBuckets({{"action","rotation"},{"bucket",quiet},{"seconds",3600},{"order","name-desc"}});
     const auto descending=bucketItems(config,quiet,temp);require(descending.front().path==c.string(),"Reverse name order ignored");
@@ -78,6 +87,7 @@ int main() {
       Json{{"action","workspace-transition"},{"milliseconds",-1}},
       Json{{"action","workspace-transition"},{"milliseconds",5001}},
       Json{{"action","workspace-transition"},{"milliseconds",1.5}},
+      Json{{"action","workspace-enabled"},{"enabled","yes"}},
       Json{{"action","create"},{"name","QUIET"}},Json{{"action","delete"},{"bucket","all"}}}) {
       bool rejected=false;try{changeBuckets(op);}catch(...){rejected=true;}
       require(rejected && loadBuckets()==before,"Invalid operation replaced valid configuration");

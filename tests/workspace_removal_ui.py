@@ -17,7 +17,7 @@ selector=lambda value:json.dumps(value,separators=(',',':'))
 live=selector(['name','Current work'])
 old_unnamed=selector(['id','previous-session','ws-2'])
 old_named=selector(['name','Old work'])
-config=dict(version=1,active_bucket='all',directory=str(LIBRARY),
+config=dict(version=1,active_bucket='all',directory=str(LIBRARY),workspace_wallpapers_enabled=True,
             buckets={'all':dict(name='All wallpapers',members=[],interval_seconds=0,order='shuffle')},
             workspaces={live:{'bucket':'all'},old_unnamed:{'path':str(image)},old_named:{'bucket':'all'}})
 settings=prefs/'buckets.json';settings.write_text(json.dumps(config))

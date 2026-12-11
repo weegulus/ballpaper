@@ -27,6 +27,7 @@ try:
  start([str(BIN/'ballpaperd')],env,'daemon');wait_for(lambda:(RUNTIME/'ballpaper.sock').exists(),'No daemon')
  wait_for(lambda:ctl('workspaces')['connected'],'No workspace subscription')
  ctl('apply',a);wait_for(lambda:near(pixel(frame(),10,400),red),'No baseline wallpaper')
+ ctl('workspaces','enable')
  ctl('workspaces','assign-image','1',a,'--output','HEADLESS-1')
  ctl('workspaces','assign-image','2',b,'--output','HEADLESS-1')
  app=start([str(BIN/'ballpaper'),'--windowed','--appearance','--directory',str(LIBRARY)],env,'app');time.sleep(.8)

@@ -88,6 +88,7 @@ private:
   long long nextConfigRead=0;
   static long long nowSeconds() {return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();}
   Json activeWorkspace(const std::string& output) const {
+    if(!workspaceWallpapersEnabled(buckets))return Json::object();
     if(workspaces.connected)for(const auto& w:workspaces.rows)
       if(w.value("active",false) && w.at("output").is_string() && w["output"]==output)return w;
     return Json::object();
@@ -114,7 +115,7 @@ private:
       if(target!="*" && target!=output)continue;
       if(state["stopped"].value(output,false) || (!force && now<slot.retryAt))continue;
       // Keep the existing wallpaper while an established compositor connection is down.
-      if(!workspaces.connected && !workspaces.rows.empty())continue;
+      if(workspaceWallpapersEnabled(buckets) && !workspaces.connected && !workspaces.rows.empty())continue;
       const auto workspace=activeWorkspace(output);const auto context=contextFor(output);
       const auto binding=buckets["workspaces"].value(workspaceBindingKey(buckets,workspace),Json::object());
       const auto id=effectiveBucket(buckets,workspace);
@@ -126,6 +127,15 @@ private:
       if (!force && slot.current.is_null() && !slot.pending.is_null() && !slot.themeRequest) continue;
       if(slot.restoring && !slot.pending.is_null())continue;
       if(!slot.pending.is_null() && !changed)continue;
+      // Disabling workspace behaviour keeps the visible wallpaper and shares it
+      // across this display's workspaces, without overwriting their saved choices.
+      if(!workspaceWallpapersEnabled(buckets) && slot.current.is_object() && slot.pending.is_null()
+         && slot.current.value("context","")!=context) {
+        auto shared=slot.current;
+        shared["context"]=context;shared["workspace_key"]="";shared["bucket"]=id;
+        shared["changed_at"]=now;shared["automatic"]=false;shared["timed_rotation"]=false;
+        complete(output,shared);
+      }
       const auto saved=state["contexts"].value(context,state["contexts"].value(workspaceKey(workspace),Json::object()));
       auto timer=saved.value("rotation_timer",Json::object());
       const auto oldTimer=timer;
@@ -248,7 +258,7 @@ private:
   Json handle(const Json& request) {
     if (!request.is_object()) return failure("Expected an object");
     const auto command = request.value("command", "");
-    if(command=="workspaces")return {{"ok",true},{"connected",workspaces.connected},{"error",workspaces.error},{"workspaces",workspaces.connected?workspaces.rows:Json::array()}};
+    if(command=="workspaces")return {{"ok",true},{"enabled",workspaceWallpapersEnabled(buckets)},{"connected",workspaces.connected},{"error",workspaces.error},{"workspaces",workspaces.connected?workspaces.rows:Json::array()}};
     if(command=="rotation") {
       const auto action=request.at("action").get<std::string>(),target=request.value("output","*");
       if(target!="*" && !slots.contains(target))return failure("Output not found: "+target);

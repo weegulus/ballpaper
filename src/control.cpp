@@ -20,6 +20,7 @@ int main(int argc, char** argv) {
     "       ballpaperctl buckets add|remove BUCKET FILE... | rotation BUCKET SECONDS [shuffle|name|name-desc|newest|oldest]\n"
     "       ballpaperctl buckets picker BUCKET default|slices|depth|wall|hex|sandy|hand|collection|fan\n"
     "       ballpaperctl workspaces transition MILLISECONDS (0–5000)\n"
+    "       ballpaperctl workspaces enable|disable\n"
     "       ballpaperctl workspaces [assign-bucket WORKSPACE BUCKET | assign-image WORKSPACE FILE | clear WORKSPACE] [--output NAME]\n"
     "       ballpaperctl rotation pause|resume|next [OUTPUT]\n";
   try {
@@ -44,6 +45,9 @@ int main(int argc, char** argv) {
     }
     if(command=="workspaces" && argc>2) {
       const std::string action=argv[2];
+      if((action=="enable" || action=="disable") && argc==3) {
+        std::cout<<changeBuckets({{"action","workspace-enabled"},{"enabled",action=="enable"}}).dump(2)<<'\n';return 0;
+      }
       if(action=="transition" && argc==4) {
         std::size_t used=0;const auto duration=std::stoll(argv[3],&used);
         if(used!=std::string(argv[3]).size())throw std::runtime_error("Duration must be whole milliseconds");

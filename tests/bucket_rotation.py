@@ -56,6 +56,7 @@ workspaces = 2
     wait_for(lambda:current()==str(green),'Catch-all did not advance in name order')
     ctl('rotation','pause');paused=current();time.sleep(2.5);assert current()==paused,'Paused rotation advanced'
     ctl('buckets','rotation','all',0)
+    ctl('workspaces','enable')
     ctl('buckets','create','Work');ctl('buckets','create','Shared')
     ctl('buckets','add','Work',red,green);ctl('buckets','add','Shared',red,blue)
     ctl('workspaces','assign-bucket','1','Work');ctl('workspaces','assign-image','2',blue)
