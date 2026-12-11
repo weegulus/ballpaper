@@ -18,6 +18,7 @@ int main(int argc, char** argv) {
     "       ballpaperctl appearance source builtin|noctalia | connect-noctalia\n"
     "       ballpaperctl buckets list | directory PATH | create NAME | rename BUCKET NAME | delete BUCKET | activate BUCKET\n"
     "       ballpaperctl buckets add|remove BUCKET FILE... | rotation BUCKET SECONDS [shuffle|name|name-desc|newest|oldest]\n"
+    "       ballpaperctl buckets add-folder|remove-folder BUCKET FOLDER... (includes subfolders)\n"
     "       ballpaperctl buckets picker BUCKET default|slices|depth|wall|hex|sandy|hand|collection|fan\n"
     "       ballpaperctl workspaces transition MILLISECONDS (0–5000)\n"
     "       ballpaperctl workspaces enable|disable\n"
@@ -36,7 +37,7 @@ int main(int argc, char** argv) {
       else if((action=="activate" || action=="delete") && argc==4)op["bucket"]=argv[3];
       else if(action=="picker" && argc==5){op["bucket"]=argv[3];op["view"]=argv[4];}
       else if(action=="rename" && argc==5){op["bucket"]=argv[3];op["name"]=argv[4];}
-      else if((action=="add" || action=="remove") && argc>=5){op["bucket"]=argv[3];op["paths"]=Json::array();for(int i=4;i<argc;++i)op["paths"].push_back(argv[i]);}
+      else if((action=="add" || action=="remove" || action=="add-folder" || action=="remove-folder") && argc>=5){op["bucket"]=argv[3];op["paths"]=Json::array();for(int i=4;i<argc;++i)op["paths"].push_back(argv[i]);}
       else if(action=="rotation" && (argc==5 || argc==6)) {
         std::size_t used=0;const auto seconds=std::stoll(argv[4],&used);if(used!=std::string(argv[4]).size())throw std::runtime_error("Interval must be whole seconds");
         op["bucket"]=argv[3];op["seconds"]=seconds;if(argc==6)op["order"]=argv[5];

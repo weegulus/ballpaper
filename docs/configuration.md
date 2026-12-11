@@ -146,6 +146,15 @@ command sets a fixed interval.
 The folder chosen in Library supplies the **All wallpapers** catch-all.
 `ballpaperctl buckets directory PATH` changes that folder for scripted setup.
 
+Other buckets can combine individual files with linked folders. Use **Add folders…**
+to select one or more existing folders, including their subfolders. Their current
+images and videos are scanned when opening or refreshing the bucket and on each
+rotation; overlapping sources appear only once. **Remove** unlinks a folder without
+deleting files. Missing folders are skipped until they become available again.
+Script this with `ballpaperctl buckets add-folder BUCKET FOLDER...` and
+`ballpaperctl buckets remove-folder BUCKET FOLDER...`. Folder paths are stored in
+the bucket's optional `folders` array, alongside individually selected `members`.
+
 Each bucket has a **Layer picker style** dropdown. **Use default** follows the
 layout chosen on the Layer picker page; other choices override it for that bucket.
 The picker uses the current workspace's assigned bucket when available. Switching

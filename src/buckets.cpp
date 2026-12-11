@@ -60,6 +60,15 @@ void validateBuckets(const Json& c) {
       if(p.size()>4096 || !fs::path(p).is_absolute() || !members.insert(p).second)throw std::runtime_error("Bucket members must be absolute paths");
     }
     if(id=="all" && !b["members"].empty())throw std::runtime_error("All wallpapers uses the library folder");
+    if(b.contains("folders")) {
+      if(!b["folders"].is_array() || b["folders"].size()>256)throw std::runtime_error("Too many bucket folders");
+      std::set<std::string> folders;
+      for(const auto& folder:b["folders"]) {
+        const auto p=folder.get<std::string>();
+        if(p.size()>4096 || !fs::path(p).is_absolute() || !folders.insert(p).second)throw std::runtime_error("Bucket folders must be unique absolute paths");
+      }
+      if(id=="all" && !b["folders"].empty())throw std::runtime_error("All wallpapers uses the library folder");
+    }
   }
   if(!c["buckets"].contains(c.at("active_bucket").get<std::string>()))throw std::runtime_error("Active bucket does not exist");
   for(const auto& [key,binding]:c["workspaces"].items()) {
@@ -139,6 +148,18 @@ Json changeBuckets(const Json& op) {
       if(op.contains("enabled"))b["rotation_enabled"]=op.at("enabled");
       if(op.contains("order"))b["order"]=op.at("order");
     }
+    else if(action=="add-folder" || action=="remove-folder") {
+      if(id=="all")throw std::runtime_error("All wallpapers automatically contains the library folder");
+      if(!b.contains("folders"))b["folders"]=Json::array();
+      for(const auto& value:op.at("paths")) {
+        const auto path=fs::absolute(value.get<std::string>()).lexically_normal();
+        auto& folders=b["folders"];const auto it=std::find(folders.begin(),folders.end(),path.string());
+        if(action=="add-folder") {
+          if(!fs::is_directory(path))throw std::runtime_error("Choose an existing wallpaper folder: "+path.string());
+          if(it==folders.end())folders.push_back(path.string());
+        } else if(it!=folders.end())folders.erase(it);
+      }
+    }
     else if(action=="add" || action=="remove") {
       if(id=="all")throw std::runtime_error("All wallpapers automatically contains the library folder");
       for(const auto& value:op.at("paths")) {
@@ -186,6 +207,14 @@ std::vector<Item> bucketItems(const Json& c,const std::string& id,const fs::path
     if(alive && !*alive)break;
     const fs::path path=value.get<std::string>();std::error_code ec;
     if(fs::is_regular_file(path,ec) && supported(path))items.push_back({path.string(),path.stem().string()});
+  }
+  if(id!="all") {
+    std::set<std::string> seen;for(const auto& item:items)seen.insert(item.path);
+    for(const auto& folder:b.value("folders",Json::array())) {
+      if(alive && !*alive)break;
+      for(auto& item:scanLibrary(folder.get<std::string>(),alive))
+        if(seen.insert(item.path).second)items.push_back(std::move(item));
+    }
   }
   const auto order=b.at("order").get<std::string>();
   std::map<std::string,fs::file_time_type> modified;

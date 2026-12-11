@@ -66,6 +66,8 @@ int main(int argc,char** argv) {
     require(multipleSeen&&!folderSeen&&paths.size()==2&&paths[0]=="/tmp/space name.png","Multiple-file portal response or URI decoding failed");
     paths=chooseFiles("Library folder",true,false,"/tmp",alive);
     require(folderSeen&&!multipleSeen&&paths.size()==1,"Folder chooser options failed");
+    paths=chooseFiles("Bucket folders",true,true,"/tmp",alive);
+    require(folderSeen&&multipleSeen&&paths.size()==2,"Multiple-folder chooser options failed");
     responseCode=1;require(chooseFiles("Cancelled",false,false,"/tmp",alive).empty(),"Cancel must return no paths");
     responseCode=2;bool failed=false;try{chooseFiles("Failed",false,false,"/tmp",alive);}catch(const std::exception&){failed=true;}
     require(failed,"Portal error must be reported");

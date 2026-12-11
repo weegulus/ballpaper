@@ -1194,6 +1194,16 @@ private:
       addBucketPaths(id,files);
     });
   }
+  void addBucketFolders() {
+    const auto id=selectedBucket;
+    choose("Add folders to "+bucketConfig["buckets"][id]["name"].get<std::string>(),true,true,[this,id](const auto& paths){
+      Json folders=Json::array();for(const auto& path:paths)folders.push_back(path.string());
+      if(bucketOperation({{"action","add-folder"},{"bucket",id},{"paths",folders}})) {
+        selectedBucket=id;
+        bucketStatus="Folders linked. Includes wallpapers in subfolders.";
+      }
+    });
+  }
   void toggleSelection() {
     selectionMode=!selectionMode;gallery.preview=false;
     if(selectionMode){selectionView=gallery.view;gallery.setView(GalleryView::Wall);}
@@ -1925,11 +1935,12 @@ private:
     if(workspacePage){renderWorkspaces(left,area,h);return;}
     if(schedulePage){renderSchedule(left,area,h);return;}
     const auto& b=bucketConfig["buckets"][selectedBucket];const auto& members=b["members"];
+    const auto folders=b.value("folders",Json::array());
     const auto ids=bucketIds();std::vector<std::string> names;for(const auto& id:ids)names.push_back(bucketConfig["buckets"][id]["name"]);
     dropdownButton(left,126,area-150,names,std::ranges::find(ids,selectedBucket)-ids.begin(),[this,ids](int at){selectedBucket=ids[at];pageScroll=0;invalidate();});
     iconButton(w-172,126,142,"plus","New bucket",[this]{beginBucketEdit("create");});
     const bool active=bucketConfig["active_bucket"]==selectedBucket;
-    beginScroll(182,h-76,selectedBucket=="all"?394:434+members.size()*66);
+    beginScroll(182,h-76,selectedBucket=="all"?394:std::max(550.0,506.0+(folders.size()+members.size())*66));
     iconButton(left,190,area,active?"circle-check":"circle",active?"Active in Library and layer picker":"Use in Library and layer picker",[this]{bucketOperation({{"action","activate"},{"bucket",selectedBucket}});},active);
     text(*root,left,256,"Layer picker style",14,ink,area-238);
     std::vector<std::string> styles{"Use default"};for(const auto name:galleryNames)styles.emplace_back(name);
@@ -1948,18 +1959,22 @@ private:
         if(marked.empty()){libraryBucketTarget=selectedBucket;localLibrary();if(!selectionMode)toggleSelection();}
         else addMarkedToBucket(selectedBucket);
       });
-      text(*root,left,366,std::to_string(members.size())+" wallpapers",14,ink,area-246);
-      iconButton(w-272,354,120,"pencil","Rename",[this]{beginBucketEdit("rename");});
-      iconButton(w-144,354,114,"trash","Delete",[this]{bucketOperation({{"action","delete"},{"bucket",selectedBucket}});});
-      if(members.empty())paragraph(left,422,"This bucket is empty. Add files from your computer, or select wallpapers from your Library.",area,14,3);
-      for(std::size_t i=0;i<members.size();++i) {
-        const float y=418+i*66;if(y+60<scrollTop+pageScroll || y>scrollBottom+pageScroll)continue;
-        const auto path=members[i].get<std::string>();
+      iconButton(left,344,half,"folder-plus",choosingFiles?"Choosing…":"Add folders…",[this]{addBucketFolders();});
+      paragraph(left+half+8,350,"Includes subfolders; new wallpapers join automatically.",half,12,2);
+      text(*root,left,414,std::to_string(members.size())+" files · "+std::to_string(folders.size())+" folders",14,ink,area-246);
+      iconButton(w-272,402,120,"pencil","Rename",[this]{beginBucketEdit("rename");});
+      iconButton(w-144,402,114,"trash","Delete",[this]{bucketOperation({{"action","delete"},{"bucket",selectedBucket}});});
+      if(members.empty() && folders.empty())paragraph(left,470,"This bucket is empty. Add folders or files from your computer, or select wallpapers from your Library.",area,14,3);
+      for(std::size_t i=0;i<folders.size()+members.size();++i) {
+        const float y=466+i*66;if(y+60<scrollTop+pageScroll || y>scrollBottom+pageScroll)continue;
+        const bool folder=i<folders.size();
+        const auto path=(folder?folders[i]:members[i-folders.size()]).get<std::string>();
         surface(*root,left,y,area,58,rgbHex(appColours.palette.container),8);
-        if (!thumbnail(path, left+6, y+5, 72, 48)) icon(left+30, y+18, "photo", 22, muted);
+        if(folder)icon(left+30,y+18,"folder",22,muted);
+        else if (!thumbnail(path, left+6, y+5, 72, 48)) icon(left+30, y+18, "photo", 22, muted);
         text(*root,left+90,y+9,fs::path(path).filename().string(),13,ink,area-206);
-        text(*root,left+90,y+30,fs::path(path).parent_path().string(),10,muted,area-206);
-        iconButton(w-150,y+10,114,"minus","Remove",[this,path]{bucketOperation({{"action","remove"},{"bucket",selectedBucket},{"paths",Json::array({path})}});});
+        text(*root,left+90,y+30,folder?path:fs::path(path).parent_path().string(),10,muted,area-206);
+        iconButton(w-150,y+10,114,"minus","Remove",[this,path,folder]{bucketOperation({{"action",folder?"remove-folder":"remove"},{"bucket",selectedBucket},{"paths",Json::array({path})}});});
       }
     }
     endScroll();text(*root,left,h-38,bucketStatus,12,muted,area);

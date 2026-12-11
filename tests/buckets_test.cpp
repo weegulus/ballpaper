@@ -11,6 +11,39 @@ int main() {
     const fs::path a=fs::path(temp)/"a.png",b=fs::path(temp)/"b.png",c=fs::path(temp)/"c.png";
     for(const auto& path:{a,b,c})std::ofstream(path)<<"test";
     require(loadBuckets()==defaultBuckets(),"Missing bucket config did not use catch-all");
+    const auto folder=fs::path(temp)/"sorted wallpapers",nested=folder/"nested",empty=fs::path(temp)/"empty";
+    fs::create_directories(nested);fs::create_directories(empty);
+    const auto image=folder/"one.PNG",video=nested/"two.mp4",later=nested/"later.webp";
+    for(const auto& path:{image,video,nested/"notes.txt"})std::ofstream(path)<<"test";
+    auto folderConfig=changeBuckets({{"action","create"},{"name","Folders"}});
+    const auto folderId=bucketId(folderConfig,"Folders");
+    changeBuckets({{"action","add"},{"bucket",folderId},{"paths",{image.string()}}});
+    folderConfig=changeBuckets({{"action","add-folder"},{"bucket",folderId},{"paths",{folder.string(),nested.string(),folder.string(),empty.string()}}});
+    require(folderConfig["buckets"][folderId]["folders"].size()==3,"Duplicate folder link accepted");
+    require(bucketItems(loadBuckets(),folderId,temp).size()==2,"Recursive folders, supported media or overlapping sources failed");
+    std::ofstream(later)<<"test";
+    require(bucketItems(loadBuckets(),folderId,temp).size()==3,"Linked folder did not pick up new wallpaper");
+    fs::remove(video);
+    require(bucketItems(loadBuckets(),folderId,temp).size()==2,"Removed folder wallpaper remained playable");
+    const auto beforeFolders=loadBuckets();
+    for(const auto& paths:{Json::array({folder.string(),(fs::path(temp)/"missing").string()}),Json::array({image.string()})}) {
+      bool rejected=false;try{changeBuckets({{"action","add-folder"},{"bucket",folderId},{"paths",paths}});}catch(...){rejected=true;}
+      require(rejected && loadBuckets()==beforeFolders,"Invalid folder selection partially changed the bucket");
+    }
+    for(const auto& folders:{Json::array({"relative"}),Json::array({folder.string(),folder.string()}),Json("invalid")}) {
+      auto invalid=beforeFolders;invalid["buckets"][folderId]["folders"]=folders;
+      bool rejected=false;try{validateBuckets(invalid);}catch(...){rejected=true;}
+      require(rejected,"Invalid folder configuration accepted");
+    }
+    auto invalidAll=beforeFolders;invalidAll["buckets"]["all"]["folders"]={folder.string()};
+    bool rejectedAll=false;try{validateBuckets(invalidAll);}catch(...){rejectedAll=true;}
+    require(rejectedAll,"Catch-all accepted custom folders");
+    fs::rename(nested,folder/"moved");
+    require(bucketItems(loadBuckets(),folderId,temp).size()==2,"Unavailable linked subfolder broke remaining sources");
+    folderConfig=changeBuckets({{"action","remove-folder"},{"bucket",folderId},{"paths",{folder.string(),nested.string(),empty.string()}}});
+    require(bucketItems(folderConfig,folderId,temp).size()==1 && fs::exists(folder/"moved/later.webp"),"Unlinking a folder removed files or explicit membership");
+    std::atomic_bool cancelled=false;
+    require(bucketItems(beforeFolders,folderId,temp,&cancelled).empty(),"Cancelled folder scan continued");
     changeBuckets({{"action","create"},{"name","Nature"}});
     auto config=changeBuckets({{"action","create"},{"name","Quiet"}});
     const auto nature=bucketId(config,"Nature"),quiet=bucketId(config,"quiet");

@@ -256,10 +256,16 @@ assignments. The equivalent commands are `ballpaperctl workspaces enable` and
 `ballpaperctl workspaces disable`.
 
 Use **Buckets** to organise wallpapers into overlapping groups. Create a bucket,
-then use **Add files…** to open the desktop's native multi-file chooser, or
-**Select from Library** to choose existing wallpapers. Library's **Select** mode
+then use **Add folders…** to link existing folders, **Add files…** to choose
+individual files, or **Select from Library** to choose existing wallpapers.
+Linked folders include their subfolders. New or removed wallpapers are picked up
+when the bucket is opened, refreshed or used for rotation. Overlapping folders
+and individually added files appear only once. Removing a folder from a bucket
+leaves its files untouched.
+
+Library's **Select** mode
 shows checkboxes on each card, plus **Select all**, **Clear**, and **Add to bucket…**.
-Accepting the file chooser adds those files immediately, even without a configured
+Accepting the chooser adds the selected files or folders immediately, even without a configured
 Library folder. From Library, choosing a destination adds the selection in one
 step; starting from a bucket keeps that destination for the return action.
 The member list's **Remove** action removes membership only; files stay on disk.
@@ -332,6 +338,8 @@ resume or next request.
 ballpaperctl buckets directory ~/Pictures/Wallpapers
 ballpaperctl buckets create Nature
 ballpaperctl buckets add Nature ~/Pictures/Wallpapers/forest.jpg ~/Pictures/Wallpapers/lake.png
+ballpaperctl buckets add-folder Nature ~/Pictures/Nature ~/Pictures/Landscapes
+ballpaperctl buckets remove-folder Nature ~/Pictures/Landscapes
 ballpaperctl buckets activate Nature
 ballpaperctl buckets rotation Nature 600 shuffle
 ballpaperctl buckets rotation all 3600 newest

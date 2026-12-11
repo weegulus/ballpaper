@@ -57,6 +57,10 @@ the real native Noctalia config export and palette selection when installed.
 named and unnamed workspace assignments, compact controls and persistence while
 retaining current workspace assignments, buckets and wallpaper files.
 
+`nix develop .#ci --command python3 tests/bucket_folders.py` checks native folder
+selection, persistence, overlapping sources, changes to nested wallpapers during
+rotation, compact layouts and unlinking folders without deleting files.
+
 ## Composable picker effects
 
 ```sh
