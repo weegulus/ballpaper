@@ -61,6 +61,15 @@ retaining current workspace assignments, buckets and wallpaper files.
 selection, persistence, overlapping sources, changes to nested wallpapers during
 rotation, compact layouts and unlinking folders without deleting files.
 
+`nix develop .#ci --command python3 tests/picker_outputs.py` verifies that the layer
+picker applies to all monitors by default, respects an explicit `--output`, and
+leaves both wallpapers unchanged on cancellation. It checks daemon state and
+rendered pixels on two headless displays for Slices and Wall.
+
+`nix develop .#ci --command python3 tests/shared_schedule.py` checks the Schedule
+switch, shared shuffle and random timing on two monitors, restart persistence,
+manual choices, pause/stop/resume, independent mode and compact controls.
+
 ## Composable picker effects
 
 ```sh

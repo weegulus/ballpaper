@@ -19,6 +19,7 @@ int main(int argc, char** argv) {
     "       ballpaperctl buckets list | directory PATH | create NAME | rename BUCKET NAME | delete BUCKET | activate BUCKET\n"
     "       ballpaperctl buckets add|remove BUCKET FILE... | rotation BUCKET SECONDS [shuffle|name|name-desc|newest|oldest]\n"
     "       ballpaperctl buckets add-folder|remove-folder BUCKET FOLDER... (includes subfolders)\n"
+    "       ballpaperctl buckets same-wallpaper on|off\n"
     "       ballpaperctl buckets picker BUCKET default|slices|depth|wall|hex|sandy|hand|collection|fan\n"
     "       ballpaperctl workspaces transition MILLISECONDS (0–5000)\n"
     "       ballpaperctl workspaces enable|disable\n"
@@ -33,6 +34,7 @@ int main(int argc, char** argv) {
       const std::string action=argv[2];Json op{{"action",action}};
       if(action=="list" && argc==3){std::cout<<loadBuckets().dump(2)<<'\n';return 0;}
       if(action=="directory" && argc==4)op["directory"]=argv[3];
+      else if(action=="same-wallpaper" && argc==4 && (std::string(argv[3])=="on" || std::string(argv[3])=="off"))op["enabled"]=std::string(argv[3])=="on";
       else if(action=="create" && argc==4)op["name"]=argv[3];
       else if((action=="activate" || action=="delete") && argc==4)op["bucket"]=argv[3];
       else if(action=="picker" && argc==5){op["bucket"]=argv[3];op["view"]=argv[4];}

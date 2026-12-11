@@ -127,6 +127,13 @@ assignment. Click **Remove** on an unavailable workspace card to delete its save
 assignment and remove the card. This keeps your wallpaper files and buckets intact.
 
 Bucket edits save immediately and are picked up by the daemon within a second.
+**Schedule → Same wallpaper on all displays** shares one selection and timer from
+the active bucket across monitors. It defaults to off; saved configurations without
+`same_wallpaper_on_outputs` keep independent rotation. Shared mode suspends
+per-workspace assignments without deleting them. Paused and stopped displays are
+excluded until resumed. The shared wallpaper and random wait survive service
+restarts. Use `ballpaperctl buckets same-wallpaper on` or `off` to script the switch.
+
 **Schedule → Swap transition** controls the effect, duration and direction for
 all scheduled changes. Each bucket card offers an **Every / Random** dropdown
 and inline hours, minutes and seconds fields. Random mode adds a maximum row;

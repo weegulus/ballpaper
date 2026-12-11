@@ -89,7 +89,9 @@ starts in a normal window; all layouts support the 720×540 minimum size.
 
 ### Wallpaper-only layer
 
-All eight layouts are also available as a wallpaper-only layer on the active display:
+All eight layouts are also available as a wallpaper-only layer on the active display.
+Selections apply to all connected displays by default. Use `--output NAME` to
+open the picker on that display and apply only there:
 
 ```sh
 nix run path:. -- --layer
@@ -237,7 +239,8 @@ once per slot entry, avoiding repeated advances as images move under the pointer
 **Z/X** work like Left/Right, including holding and releasing. Wheel bursts keep
 only a short target ahead of the visible position and settle promptly when input stops;
 reversing the wheel discards pending movement in the old direction.
-**Enter or left click** applies the selection to that display and closes;
+**Enter or left click** applies the selection to all displays and closes
+(or only the display named with `--output`);
 **Escape** cancels. Clicking a gap does not apply anything. Videos use still
 thumbnails while browsing. An empty/unreadable library reports an error in the
 terminal. The regular window remains available for search, Wallhaven and colours.
@@ -284,6 +287,15 @@ to the bucket being displayed, including workspace-assigned buckets. Layout size
 and appearance remain shared.
 
 The separate **Schedule** page configures each bucket, including All wallpapers.
+Turn on **Same wallpaper on all displays** to use one wallpaper choice and one
+timer across monitors, including shuffle and random intervals. It uses the active
+bucket and temporarily suspends per-workspace assignments, preserving them for
+when the switch is off. The switch is off by default, so existing schedules keep
+their independent per-display choices. Paused or stopped displays stay unchanged;
+resuming them rejoins the shared selection. **Next now** advances the shared
+selection for all unpaused displays. A manual apply to all displays restarts the
+shared wait; an explicit single-display apply lasts until the next shared change.
+
 Each bucket card has an **Every / Random** dropdown and compact hours, minutes
 and seconds fields. Edit them in place and press Enter or the inline **Save**. Mixed durations such as 1 hour 30 minutes are supported. Random timing
 draws a new wait between the minimum and maximum after each wallpaper change.
@@ -294,7 +306,9 @@ for all schedules. **Preview…** opens the effect library.
 Choose shuffle without repeats, name A–Z,
 name Z–A, newest first or oldest first. Date ordering uses file modification time.
 **Pause all**, **Resume all** and **Next now** control the service on all displays;
-the CLI also accepts a single output. Next now resumes rotation on that output.
+the CLI also accepts a single output for pause and resume. With independent
+scheduling, Next can target one output; shared scheduling advances the group.
+Next also resumes rotation on the requested output(s).
 Bucket edits save immediately. Enabling a timer or assigning a workspace starts
 `ballpaperd` if necessary, so rotation continues after the app closes.
 
@@ -341,6 +355,7 @@ ballpaperctl buckets add Nature ~/Pictures/Wallpapers/forest.jpg ~/Pictures/Wall
 ballpaperctl buckets add-folder Nature ~/Pictures/Nature ~/Pictures/Landscapes
 ballpaperctl buckets remove-folder Nature ~/Pictures/Landscapes
 ballpaperctl buckets activate Nature
+ballpaperctl buckets same-wallpaper on
 ballpaperctl buckets rotation Nature 600 shuffle
 ballpaperctl buckets rotation all 3600 newest
 ballpaperctl workspaces

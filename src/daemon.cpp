@@ -88,7 +88,7 @@ private:
   long long nextConfigRead=0;
   static long long nowSeconds() {return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();}
   Json activeWorkspace(const std::string& output) const {
-    if(!workspaceWallpapersEnabled(buckets))return Json::object();
+    if(sameWallpaperOnOutputs(buckets) || !workspaceWallpapersEnabled(buckets))return Json::object();
     if(workspaces.connected)for(const auto& w:workspaces.rows)
       if(w.value("active",false) && w.at("output").is_string() && w["output"]==output)return w;
     return Json::object();
@@ -97,6 +97,62 @@ private:
     const auto workspace=activeWorkspace(output);
     auto key=workspaceIdentity(workspace);if(key.empty())key=workspaceKey(workspace);
     return key.empty()?Json::array({"display",output}).dump():key;
+  }
+  static std::string sharedContext() {return Json::array({"schedule","all-outputs"}).dump();}
+  std::string sharedPolicy() const {return sharedContext()+":"+buckets.at("active_bucket").get<std::string>();}
+  void automateShared(bool force,long long now) {
+    const auto context=sharedContext(),policy=sharedPolicy(),id=buckets.at("active_bucket").get<std::string>();
+    std::vector<std::string> outputs;
+    bool changed=false;
+    for(const auto& [name,slot]:slots) {
+      if(state["stopped"].value(name,false) || state["rotation_paused"].value(name,false) || (!force && now<slot.retryAt))continue;
+      // Wait for the whole group to finish loading before drawing another cycle.
+      if(!slot.pending.is_null())return;
+      outputs.push_back(name);changed|=slot.policy!=policy;
+    }
+    if(outputs.empty())return;
+    const auto saved=state["contexts"].value(context,Json::object());
+    auto timer=saved.value("bucket","")==id?saved.value("rotation_timer",Json::object()):Json::object();
+    const auto seconds=rotationInterval(buckets["buckets"][id],timer,intervalRandom);
+    if(!seconds && !force)return;
+    if(timer!=saved.value("rotation_timer",Json::object())) {
+      state["contexts"][context]=saved;state["contexts"][context]["rotation_timer"]=timer;
+      try {writeState(statePath(),state);}catch(const std::exception& e){bucketError=e.what();}
+    }
+    const auto changedAt=saved.value("changed_at",now);
+    const bool due=seconds>0 && saved.contains("assignment") && (now-changedAt>=seconds || now<changedAt);
+    if(!changed && !due && !force)return;
+    try {
+      const auto layer=loadLayerConfig();
+      const auto directory=buckets.contains("directory")?fs::path(buckets["directory"].get<std::string>()):layer.directory.empty()?defaultLibrary():fs::path(layer.directory);
+      const auto items=bucketItems(buckets,id,directory);
+      if(items.empty())throw std::runtime_error("Bucket has no available wallpapers: "+buckets["buckets"][id]["name"].get<std::string>());
+      Json assignment=Json::object();std::string path;
+      if(!due && !force && saved.value("bucket","")==id && saved.contains("assignment")) {
+        assignment=saved.at("assignment");const auto old=assignment.value("path","");
+        if(std::ranges::find(items,old,&Item::path)!=items.end())path=old;
+      }
+      if(path.empty()) {
+        const auto& first=slots.at(outputs.front());
+        const auto current=!first.error.empty()?first.attempted:saved.value("assignment",Json::object()).value("path",first.current.is_object()?first.current.value("path",""):std::string{});
+        path=sequences[context+":"+id].next(items,buckets["buckets"][id]["order"],current);
+        assignment={{"path",path},{"mode","cover"},{"media",isVideo(path)?"video":"image"}};
+      }
+      assignment["context"]=context;assignment["bucket"]=id;assignment["automatic"]=true;
+      assignment["timed_rotation"]=true;assignment["workspace_key"]="";
+      assignment["changed_at"]=!due && !force && saved.value("bucket","")==id && saved.value("assignment",Json::object()).value("path","")==path?changedAt:now;
+      const auto requestId=++themeRequest;
+      for(const auto& output:outputs) {
+        auto& slot=slots.at(output);slot.policy=policy;slot.retryAt=0;slot.restoring=false;
+        try {
+          if(slot.current.is_object() && slot.current.value("path","")==path && slot.current.value("mode","")==assignment.at("mode").get<std::string>()) {
+            slot.themeRequest=0;complete(output,assignment);
+          } else apply(output,assignment,true,requestId);
+        }catch(const std::exception& e){slot.error=e.what();slot.pending=nullptr;slot.retryAt=now+10;slot.policy.clear();}
+      }
+    }catch(const std::exception& e) {
+      for(const auto& output:outputs){auto& slot=slots.at(output);slot.error=e.what();slot.retryAt=now+10;slot.policy.clear();}
+    }
   }
   void automate(bool force=false,const std::string& target="*") {
     workspaces.tick();const auto now=nowSeconds();
@@ -111,6 +167,7 @@ private:
       }
       catch(const std::exception& e){bucketError=e.what();}
     }
+    if(sameWallpaperOnOutputs(buckets)){automateShared(force,now);return;}
     for(auto& [output,slot]:slots) {
       if(target!="*" && target!=output)continue;
       if(state["stopped"].value(output,false) || (!force && now<slot.retryAt))continue;
@@ -264,7 +321,7 @@ private:
       if(target!="*" && !slots.contains(target))return failure("Output not found: "+target);
       if(action!="pause" && action!="resume" && action!="next")return failure("Use pause, resume or next");
       for(auto& [key,slot]:slots)if(target=="*" || key==target){state["rotation_paused"][key]=action=="pause";if(action!="pause")state["stopped"][key]=false;slot.retryAt=0;if(action=="resume")slot.policy.clear();}
-      writeState(statePath(),state);automate(action=="next",target);return {{"ok",true}};
+      writeState(statePath(),state);nextConfigRead=0;automate(action=="next",target);return {{"ok",true}};
     }
     if (command == "outputs" || command == "status") {
       Json outputs = Json::array();
@@ -324,9 +381,10 @@ private:
     for (auto& [key, slot] : slots) if (target == "*" || target == key) {
       try {
         auto chosen=assignment;chosen["context"]=contextFor(key);chosen["bucket"]=effectiveBucket(buckets,activeWorkspace(key));chosen["changed_at"]=nowSeconds();chosen["workspace_key"]=workspaceKey(activeWorkspace(key));
+        if(sameWallpaperOnOutputs(buckets) && target=="*")chosen["context"]=sharedContext();
         state["stopped"][key]=false;slot.retryAt=0;
         const auto binding=buckets["workspaces"].value(workspaceBindingKey(buckets,activeWorkspace(key)),Json::object());
-        slot.policy=contextFor(key)+":"+(binding.contains("path")?binding.dump():effectiveBucket(buckets,activeWorkspace(key)));
+        slot.policy=sameWallpaperOnOutputs(buckets)?sharedPolicy():contextFor(key)+":"+(binding.contains("path")?binding.dump():effectiveBucket(buckets,activeWorkspace(key)));
         apply(key, chosen, request.value("present", true), requestId, handoffDuration);
       }
       catch (const std::exception& e) { slot.pending = nullptr; slot.error = e.what(); }

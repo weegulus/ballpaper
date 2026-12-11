@@ -11,6 +11,9 @@ int main() {
     const fs::path a=fs::path(temp)/"a.png",b=fs::path(temp)/"b.png",c=fs::path(temp)/"c.png";
     for(const auto& path:{a,b,c})std::ofstream(path)<<"test";
     require(loadBuckets()==defaultBuckets(),"Missing bucket config did not use catch-all");
+    require(!sameWallpaperOnOutputs(loadBuckets()),"Shared schedule was enabled by default");
+    auto oldConfig=defaultBuckets();oldConfig.erase("same_wallpaper_on_outputs");
+    validateBuckets(oldConfig);require(!sameWallpaperOnOutputs(oldConfig),"Legacy config enabled shared scheduling");
     const auto folder=fs::path(temp)/"sorted wallpapers",nested=folder/"nested",empty=fs::path(temp)/"empty";
     fs::create_directories(nested);fs::create_directories(empty);
     const auto image=folder/"one.PNG",video=nested/"two.mp4",later=nested/"later.webp";
@@ -65,6 +68,11 @@ int main() {
     require(!workspaceWallpapersEnabled(legacy),"Legacy config silently enabled workspace routing");
     config=changeBuckets({{"action","workspace-enabled"},{"enabled",true}});
     require(effectiveBucket(config,{{"named",true},{"name","work"}})==quiet,"Workspace bucket ignored");
+    const auto sharedBindings=config["workspaces"];
+    config=changeBuckets({{"action","same-wallpaper"},{"enabled",true}});
+    require(sameWallpaperOnOutputs(config) && effectiveBucket(config,{{"named",true},{"name","work"}})=="all" && layerBucket(config,"DP-1")=="all","Shared schedule did not use the active bucket");
+    config=changeBuckets({{"action","same-wallpaper"},{"enabled",false}});
+    require(config["workspaces"]==sharedBindings && effectiveBucket(config,{{"named",true},{"name","work"}})==quiet,"Shared schedule lost workspace assignments");
     const auto bindings=config["workspaces"];
     config=changeBuckets({{"action","workspace-enabled"},{"enabled",false}});
     require(effectiveBucket(config,{{"named",true},{"name","work"}})=="all" && config["workspaces"]==bindings,"Disabling lost assignments or kept routing");
@@ -121,6 +129,7 @@ int main() {
       Json{{"action","workspace-transition"},{"milliseconds",5001}},
       Json{{"action","workspace-transition"},{"milliseconds",1.5}},
       Json{{"action","workspace-enabled"},{"enabled","yes"}},
+      Json{{"action","same-wallpaper"},{"enabled","yes"}},
       Json{{"action","create"},{"name","QUIET"}},Json{{"action","delete"},{"bucket","all"}}}) {
       bool rejected=false;try{changeBuckets(op);}catch(...){rejected=true;}
       require(rejected && loadBuckets()==before,"Invalid operation replaced valid configuration");

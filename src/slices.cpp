@@ -26,7 +26,7 @@ namespace {
 class Slices {
 public:
   Slices(std::vector<Item> library, std::string output, LayerConfig config, ApplyWallpaper apply, std::string bucket)
-      : items(std::move(library)), target(std::move(output)), bucket(std::move(bucket)), config(std::move(config)), applyWallpaper(std::move(apply)),
+      : items(std::move(library)), display(output), bucket(std::move(bucket)), target(output.empty()?"*":std::move(output)), config(std::move(config)), applyWallpaper(std::move(apply)),
         surface(runtime.connection, findOutput(), true) {
     gallery.layer = true;
     gallery.allowOverflow = true;
@@ -46,7 +46,7 @@ public:
     surface.setConfigureCallback([this](auto, auto) { rebuild(); });
     surface.setScaleChangedCallback([this](float) { rebuild(); });
     surface.setOutputChangedCallback([this](wl_output* output) {
-      if (const auto* info = runtime.connection.findOutputByWl(output)) target = info->connectorName;
+      if (const auto* info = runtime.connection.findOutputByWl(output)) display = info->connectorName;
     });
     surface.setFrameTickCallback([this](float elapsed) { animate(elapsed); });
     surface.setPrepareFrameCallback([this](bool,bool) {
@@ -82,7 +82,9 @@ private:
   Timer themeColourTimer;
   std::vector<Item> items;
   std::vector<std::size_t> order;
-  std::string target, bucket;
+  std::string display, bucket;
+  // Surface placement must not narrow an all-display wallpaper assignment.
+  const std::string target;
   LayerConfig config;
   ApplyWallpaper applyWallpaper;
   BackgroundSurface surface;
@@ -146,9 +148,9 @@ private:
   }
 
   wl_output* findOutput() {
-    if (target.empty()) return nullptr; // Compositor chooses the active output.
-    for (const auto& output : runtime.connection.outputs()) if (output.connectorName == target) return output.output;
-    throw std::runtime_error("Output not found: " + target);
+    if (display.empty()) return nullptr; // Compositor chooses the active output.
+    for (const auto& output : runtime.connection.outputs()) if (output.connectorName == display) return output.output;
+    throw std::runtime_error("Output not found: " + display);
   }
   void releasePanels() {
     galleryNode = nullptr;
@@ -400,7 +402,7 @@ private:
   }
   void activate() {
     if (busy || order.empty()) return;
-    if (target.empty()) { std::cerr << "ballpaper: Waiting for the layer's display to be identified\n"; return; }
+    if (display.empty()) { std::cerr << "ballpaper: Waiting for the layer's display to be identified\n"; return; }
     busy = true;
     if(isVideo(items[selected].path)){submitWallpaper(true);return;}
     departure=Departure::Loading;

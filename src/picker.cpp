@@ -1871,6 +1871,15 @@ private:
     } else text(*root,left+area-176,y+60,motion==TransitionMotion::Falling?"Falls down":"Fixed motion",12,muted,160);
   }
   void renderSchedule(float left,float area,float h) {
+    const bool shared=sameWallpaperOnOutputs(bucketConfig);
+    text(*root,left,78,"Same wallpaper on all displays",14,ink,area-112);
+    text(*root,left,104,shared?"Active bucket: "+bucketConfig["buckets"][bucketConfig.at("active_bucket").get<std::string>()]["name"].get<std::string>():"Each display rotates independently",11,muted,area-112);
+    iconButton(left+area-96,72,96,shared?"toggle-right":"toggle-left",shared?"On":"Off",[this,shared]{
+      if(bucketOperation({{"action","same-wallpaper"},{"enabled",!shared}})) {
+        bucketStatus=shared?"Each display rotates independently.":"Workspace assignments are suspended while sharing; saved assignments are kept.";
+        if(!shared)startAutomation();
+      }
+    },shared);
     const std::array<std::string,5> orders{"shuffle","name","name-desc","newest","oldest"},labels{"Shuffle without repeats","Name A–Z","Name Z–A","Newest first","Oldest first"};
     const float third=(area-16)/3;
     iconButton(left,126,third,"player-pause","Pause all",[this]{rotationControl("pause");});
@@ -1929,7 +1938,7 @@ private:
     endScroll();text(*root,left,h-38,bucketStatus,12,muted,area);
   }
   void renderBuckets(float left,float area,float w,float h) {
-    if(!workspacePage)text(*root,left,84,schedulePage?"Automatic rotation for each bucket, even with this window closed.":"Organise wallpapers into collections. An image can belong to several.",13,muted,area);
+    if(!workspacePage&&!schedulePage)text(*root,left,84,"Organise wallpapers into collections. An image can belong to several.",13,muted,area);
     if(!bucketEdit.empty() && bucketEdit!="interval"){renderBucketEditor(left,area,h);return;}
     if(bucketMenu){renderBucketMenu(left,area,h);return;}
     if(workspacePage){renderWorkspaces(left,area,h);return;}
@@ -2705,6 +2714,7 @@ int main(int argc, char** argv) {
     std::string view;
     std::string output;
     const std::string help = "Usage: ballpaper [--layer | --settings | --appearance | --effects] [--directory PATH] [--output NAME] [--view MODE] [--windowed]\n"
+      "       --layer applies to all displays unless --output NAME is specified.\n"
       "Layer mode: --view MODE or 1–8/G chooses layout; hover/arrows/wheel browse; Enter/click applies; Escape cancels; F2 selector settings; F3 appearance; F4 effects.\n"
       "Picker: 1–8/G switches Slices, Depth, Wall, Hex, Sandy, Hand, Collection, Fan; Space previews; F11 toggles fullscreen.\n"
       "Z/X browse left/right; Ctrl+L changes folder; Ctrl+F searches; F2 selector settings; F3 appearance; F4 effects.\n";
