@@ -4,6 +4,7 @@
 #include "render/scene/image_node.h"
 #include "render/scene/rect_node.h"
 #include "wayland/surface.h"
+#include "core/timer_manager.h"
 #include <optional>
 
 struct zwlr_layer_shell_v1;
@@ -28,7 +29,7 @@ private:
   bool foreground;
   zwlr_layer_surface_v1* layer = nullptr;
 };
-enum class WallpaperPresentation { Immediate, WorkspaceArrival, Background, Foreground };
+enum class WallpaperPresentation { Immediate, WorkspaceArrival, Background, Foreground, PickerHandoff };
 class Background {
 public:
   Background(Runtime& runtime, wl_output* output);
@@ -51,5 +52,7 @@ private:
   // Deferred surface teardown must not outlive an output or a replaced background.
   std::shared_ptr<int> lifetime = std::make_shared<int>(0);
   unsigned presentationSerial = 0;
+  Timer handoffTimer;
+  std::function<void(bool)> handoffCompletion;
 };
 }

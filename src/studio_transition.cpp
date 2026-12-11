@@ -50,8 +50,13 @@ public:
 #define u_progress progress
 #define v_uv uv
 vec4 frag;
-vec4 ballpaper_old(vec2 at) { return fitted(outgoing, previous_size, previous_fit, at); }
-vec4 ballpaper_new(vec2 at) { return fitted(incoming, current_size, current_fit, at); }
+uniform bool selection_expansion;
+vec4 expansion_image(vec2 at) {
+  vec2 extent = current_size * max(size.x / current_size.x, size.y / current_size.y);
+  return texture2D(incoming, (at - 0.5) * size / extent + 0.5);
+}
+vec4 ballpaper_old(vec2 at) { return selection_expansion ? expansion_image(at) : fitted(outgoing, previous_size, previous_fit, at); }
+vec4 ballpaper_new(vec2 at) { return selection_expansion ? expansion_image(at) : incomingColor(at); }
 mat3 studio_transpose(mat3 m) {
   return mat3(m[0][0],m[1][0],m[2][0],m[0][1],m[1][1],m[2][1],m[0][2],m[1][2],m[2][2]);
 }
@@ -87,6 +92,8 @@ void drawStudioTransition(const TransitionNode& node, RenderBackend& backend, co
   glUniform1i(loc("current_fit"), fitNumber(node.mode)); glUniform1i(loc("previous_fit"), fitNumber(node.previousMode));
   glUniform1f(loc("progress"), node.previous.valid() ? node.progress : 1); glUniform1f(loc("opacity"), c.opacity);
   glUniform1i(loc("opaque_stage"), node.opaqueStage);
+  glUniform1i(loc("transparent_target"), node.transparentTarget);
+  glUniform1i(loc("selection_expansion"), node.selectionExpansion);
   // skwd's neutral Studio palette; the geometry and lighting remain the reference's originals.
   glUniform3f(loc("u_studio_surface"), 12/255.0F, 16/255.0F, 21/255.0F);
   glUniform3f(loc("u_studio_surface_variant"), 31/255.0F, 37/255.0F, 44/255.0F);

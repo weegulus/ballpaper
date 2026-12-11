@@ -34,6 +34,29 @@ Ballpaper does not edit these files for you.
 The `--directory`, `--output` and `--view` options choose values for a particular
 invocation. Run `ballpaper --help` for accepted options.
 
+## Picker animation
+
+Each layout in `layer.json` has independent `departure_effect` and
+`expansion_effect` settings. Departure moves the unselected pieces away;
+expansion grows the selected shape. Both start together, using
+`departure_duration_ms` and `expansion_duration_ms` respectively. The
+`fullscreen_hold_ms` clock starts only when both finish. A long departure does
+not slow expansion, but delays the hold and window reveal.
+
+Use **Layer picker → choose a layout → Departure / Expansion** to choose from
+the shared effect library. **Preview mix** plays the complete sequence without
+changing the wallpaper. The selected image remains intact while expanding and
+holding. The service installs the same image beneath it before windows return.
+Legacy `selection_effect` and `selection_duration_ms` fields are ignored and
+omitted on the next save.
+
+Wallpaper transitions are used for automatic rotation, behind application
+windows. Manual Library, Wallhaven and command-line choices install directly;
+workspace arrivals retain their separate background fade. Configure the rotation
+effect through **Schedule → Swap transition**, with previews in **Effects**. **Window reveal → Fade duration**
+controls how the layer picker brings windows back after its fullscreen hold.
+Removed effects migrate to Crossfade; the former Workspace Wipe migrates to Wipe.
+
 ## Colours and templates
 
 To use Noctalia's colours inside Ballpaper, start native Noctalia and choose
@@ -95,8 +118,23 @@ assignment. Click **Remove** on an unavailable workspace card to delete its save
 assignment and remove the card. This keeps your wallpaper files and buckets intact.
 
 Bucket edits save immediately and are picked up by the daemon within a second.
-Intervals are whole seconds, from 1 to 31536000; zero disables rotation. The library
-folder recorded when editing buckets supplies the **All wallpapers** catch-all.
+**Schedule → Swap transition** controls the effect, duration and direction for
+all scheduled changes. Each bucket card offers an **Every / Random** dropdown
+and inline hours, minutes and seconds fields. Random mode adds a maximum row;
+Enter or the small **Save** button saves the timing without leaving Schedule. Wallpaper order (including
+shuffle without repeats) is independent of random timing. Turning a schedule off
+preserves its timing settings.
+
+The file stores `interval_seconds` as the fixed wait or minimum, with optional
+`interval_max_seconds` as the maximum. Both are whole seconds, up to 31536000;
+a random range requires a positive minimum no greater than the maximum.
+`rotation_enabled` can disable a schedule without clearing its range. Old files
+with only `interval_seconds` retain their fixed interval; zero disables rotation.
+The service draws one random wait per cycle and persists it with the workspace's
+state, so polling and restarts do not redraw it. The existing CLI `rotation`
+command sets a fixed interval.
+
+The library folder recorded when editing buckets supplies the **All wallpapers** catch-all.
 `ballpaperctl buckets directory PATH` changes that folder for scripted setup.
 
 Each bucket has a **Layer picker style** dropdown. **Use default** follows the

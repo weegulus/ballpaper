@@ -11,7 +11,7 @@ from integration import ARTIFACTS,RUNTIME,LIBRARY,BIN,ROOT,png,start,stop,wait_f
 parser=argparse.ArgumentParser()
 parser.add_argument('--umbriel',type=Path)
 parser.add_argument('--niri',type=Path)
-parser.add_argument('--community',action='store_true',help='Exercise all 22 community workspace effects')
+parser.add_argument('--community',action='store_true',help='Exercise all bundled community effects')
 parser.add_argument('--studio',action='store_true',help='Exercise the three reference Studio effects')
 args=parser.parse_args()
 env=dict(os.environ,XDG_RUNTIME_DIR=str(RUNTIME),XDG_STATE_HOME=str(ARTIFACTS/'state'),
@@ -37,7 +37,13 @@ def screen():
 def pixel(data,x,y):return tuple(data[(y*1440+x)*3:(y*1440+x)*3+3])
 def keys(*args):sp.run(['wtype','-s','150',*args,'-s','80'],env=env,check=True)
 def screenshot(name):sp.run(['grim','-o',output,str(ARTIFACTS/(name+'.png'))],env=env,check=True)
-def apply(path):assert ctl('apply',path)['queued']
+def apply(path,automated=False):
+    if automated:
+        ctl('buckets','remove','Effect test',*paths)
+        ctl('buckets','add','Effect test',path)
+        time.sleep(1.2) # The daemon reloads bucket membership once per second.
+        assert ctl('rotation','next')['ok']
+    else:assert ctl('apply',path)['queued']
 try:
     for path,color in zip(paths,(red,green,blue)):png(path,320,180,lambda x,y,c=color:c)
     config=ARTIFACTS/'compositor.conf'
@@ -57,26 +63,27 @@ try:
     start([str(BIN/'ballpaperd')],env,'daemon')
     wait_for(lambda:(RUNTIME/'ballpaper.sock').exists(),'Daemon failed')
     if args.niri:output=wait_for(lambda:ctl('status')['outputs'][0]['name'],'Niri output missing')
+    ctl('buckets','create','Effect test');ctl('buckets','add','Effect test',paths[0]);ctl('buckets','activate','Effect test')
     results=[]
     cases=[('sunlit-arcade','left'),('slat-turn','left'),('photo-cutout','left')] if args.studio else [('instant','left'),('crossfade','left'),('slide','left'),('wipe','left'),('dissolve','left'),('wipe','right'),('slide','up'),('wipe','down')]
     community=json.loads((ROOT/'data/transitions/community/catalog.json').read_text())
-    if args.community:cases=[(item['id'],'up' if item['id']=='workspace-transporter' else 'down') for item in community]+[(effect,direction) for effect in ('blood-sweep','vine-plait','workspace-crt-scanline','workspace-melt') for direction in ('up','down')]+[('workspace-wipe','right')]
+    if args.community:cases=[(item['id'],'up' if item['id']=='workspace-transporter' else 'down') for item in community]+[(effect,direction) for effect in ('workspace-crt-scanline','workspace-melt') for direction in ('up','down')]+[('wipe','right')]
     for effect,direction in cases:
         configure('instant');apply(paths[0]);wait_for(lambda:pixel(screen(),720,500)==red,'Baseline did not render')
         if args.community:
             # Compile before measuring motion: complex shaders can have a cold-driver cost.
             configure('instant');apply(paths[2]);wait_for(lambda:pixel(screen(),720,500)==blue,'Warmup baseline failed')
-            configure(effect,direction,duration=100);apply(paths[0]);wait_for(lambda:pixel(screen(),720,500)==red,'Shader warmup failed',timeout=15)
+            configure(effect,direction,duration=100);apply(paths[0],automated=True);wait_for(lambda:pixel(screen(),720,500)==red,'Shader warmup failed',timeout=15)
             time.sleep(.15)
-        configure(effect,direction);apply(paths[2])
+        configure(effect,direction);apply(paths[2],automated=True)
         samples=[];begin=time.monotonic();saved=False
         while time.monotonic()-begin<1.25:
             data=screen()
             row=[pixel(data,x,y) for x,y in ((144,500),(720,500),(1296,500),(720,100),(720,900),(700,480),(740,520))]
             samples.append(row)
             if not saved and .4<time.monotonic()-begin<.7:screenshot(effect+'-'+direction);saved=True
-        # The foreground presentation adds a 280 ms reveal after the effect.
-        # Wait for that layer to retire before requiring exact desktop pixels.
+        # Allow the background effect to settle before checking its endpoint.
+        # Require exact desktop pixels after the rotation settles.
         wait_for(lambda:all(pixel(screen(),x,y)==blue for x,y in ((144,500),(720,500),(1296,500),(720,100),(720,900))),f'{effect} did not finish',timeout=3)
         if args.community:
             assert any(row != [red]*7 and row != [blue]*7 for row in samples),f'{effect} had no intermediate animation'
@@ -86,7 +93,7 @@ try:
         if effect in ('slide','wipe'):
             before,after={'left':(0,2),'right':(2,0),'up':(3,4),'down':(4,3)}[direction]
             assert any(row[before]==red and row[after]==blue for row in samples),f'{effect} direction ignored'
-        if args.community and effect in ('blood-sweep','vine-plait','workspace-crt-scanline','workspace-melt','workspace-wipe'):
+        if args.community and effect in ('workspace-crt-scanline','workspace-melt','wipe'):
             before,after={'left':(0,2),'right':(2,0),'up':(3,4),'down':(4,3)}[direction]
             assert any(row[before]==red and row[after]==blue for row in samples),f'{effect} did not reveal vertically in the requested direction'
         if effect in ('sunlit-arcade','slat-turn','photo-cutout'):
@@ -101,6 +108,7 @@ try:
     time.sleep(.9);assert pixel(screen(),720,500)==blue,'Rapid changes missed final image'
     # The UI is maximised by Sway; Umbriel rendering is exercised above without assuming its window placement.
     if not args.umbriel and not args.niri:
+        ctl('buckets','activate','all');time.sleep(1.2)
         configure('crossfade',duration=600,interval=1000)
         assignment_state=ARTIFACTS/'state/ballpaper/state.json'
         unchanged=assignment_state.stat().st_mtime_ns
@@ -160,14 +168,18 @@ try:
             def select_effect(query,x=350,y=250):
                 keys('-k','F4','-M','ctrl','f','-m','ctrl',query,'-k','Return')
                 click(x,y);keys('-M','ctrl','s','-m','ctrl')
-            select_effect('workspace wipe');screenshot('community-library-selection')
-            wait_for(lambda:json.loads(settings.read_text())['effect']=='workspace-wipe','Last community effect is not selectable')
-            assert json.loads(settings.read_text())['duration_ms']==500,'Upstream preset duration missing'
+            select_effect('venetian blinds');screenshot('community-library-selection')
+            wait_for(lambda:json.loads(settings.read_text())['effect']=='workspace-venetian-blinds','Last community effect is not selectable')
+            assert json.loads(settings.read_text())['duration_ms']==1000,'Venetian Blinds preset duration missing'
             assert json.loads(settings.read_text())['direction']=='down','Community selection retained the old horizontal direction'
             assert json.loads(settings.read_text())['preview_interval_ms']==1000,'Library clicked through'
             select_effect('slide')
             keys('-k','d','-k','Up','-M','ctrl','s','-m','ctrl')
             saved=json.loads(settings.read_text())
+        # Leave enough motion after virtual-keyboard and screenshot round trips to
+        # distinguish a paused-clock jump from ordinary animation on slow drivers.
+        keys(*(['-k','Up']*8),'-M','ctrl','s','-m','ctrl')
+        saved=json.loads(settings.read_text())
         screenshot('effects-library-preview')
         keys('-k','space')
         wait_for(lambda:pixel(screen(),800,450)==red,'Play did not advance through the library',timeout=5)
@@ -201,10 +213,10 @@ try:
         sp.run(['swaymsg','[app_id="ballpaper"] floating enable, resize set width 720 px height 540 px, move position center'],env=env,check=True,stdout=sp.DEVNULL)
         time.sleep(.2);screenshot('effects-small-window')
         if args.community:
-            select_effect('vine plait',650,480);screenshot('community-small-library')
-            wait_for(lambda:json.loads(settings.read_text())['effect']=='vine-plait','Small-window community selection failed')
-            assert json.loads(settings.read_text())['duration_ms']==2600,'Vine preset timing missing'
-            assert json.loads(settings.read_text())['direction']=='down','Vine did not default to vertical travel'
+            select_effect('crt scanline',650,480);screenshot('community-small-library')
+            wait_for(lambda:json.loads(settings.read_text())['effect']=='workspace-crt-scanline','Small-window community selection failed')
+            assert json.loads(settings.read_text())['duration_ms']==800,'CRT preset timing missing'
+            assert json.loads(settings.read_text())['direction']=='down','CRT did not default to vertical travel'
             for expected in ('up','down','up'):
                 keys('-k','d','-M','ctrl','-k','s','-m','ctrl')
                 wait_for(lambda:json.loads(settings.read_text())['direction']==expected,'Vertical control offered the wrong direction')

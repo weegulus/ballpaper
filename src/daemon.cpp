@@ -72,6 +72,7 @@ private:
     std::string error, policy, attempted;
     long long retryAt=0;
     std::uint64_t generation=0;
+    bool restoring=false;
   };
   Runtime runtime;
   Json state;
@@ -83,6 +84,7 @@ private:
   Json buckets=defaultBuckets();
   std::string bucketError;
   std::map<std::string,RotationSequence> sequences;
+  std::mt19937 intervalRandom{std::random_device{}()};
   long long nextConfigRead=0;
   static long long nowSeconds() {return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();}
   Json activeWorkspace(const std::string& output) const {
@@ -122,12 +124,21 @@ private:
       // assignment. Otherwise it can be replaced with an identical "new" apply
       // and unnecessarily change the user's current theme.
       if (!force && slot.current.is_null() && !slot.pending.is_null() && !slot.themeRequest) continue;
+      if(slot.restoring && !slot.pending.is_null())continue;
       if(!slot.pending.is_null() && !changed)continue;
-      const auto seconds=binding.contains("path")?0:buckets["buckets"][id]["interval_seconds"].get<int>();
       const auto saved=state["contexts"].value(context,state["contexts"].value(workspaceKey(workspace),Json::object()));
+      auto timer=saved.value("rotation_timer",Json::object());
+      const auto oldTimer=timer;
+      const auto seconds=binding.contains("path")?0:rotationInterval(buckets["buckets"][id],timer,intervalRandom);
+      if(timer!=oldTimer) {
+        state["contexts"][context]=saved;state["contexts"][context]["rotation_timer"]=timer;
+        try {writeState(statePath(),state);}catch(const std::exception& e){slot.error=e.what();}
+      }
       const auto changedAt=saved.value("changed_at",now);
       const bool due=!changed && seconds>0 && !state["rotation_paused"].value(output,false) && (now-changedAt>=seconds || now<changedAt);
       if(!changed && !due && !force)continue;
+      const bool restored=slot.restoring && slot.current.is_object() && slot.current.value("context","")==context;
+      slot.restoring=false;
       slot.policy=policy;slot.retryAt=0;
       try {
         std::string path;Json assignment;
@@ -153,7 +164,7 @@ private:
         if(assignment.empty())assignment={{"path",path},{"mode","cover"},{"media",isVideo(path)?"video":"image"}};
         assignment["context"]=context;assignment["bucket"]=id;assignment["automatic"]=true;assignment["timed_rotation"]=due || force;assignment["workspace_key"]=workspaceKey(workspace);
         // Workspace arrivals restore the saved choice with a background fade and start a fresh visible interval.
-        assignment["changed_at"]=(!changed && !due && !force && saved.contains("assignment") && saved["assignment"].value("path","")==path)?changedAt:now;
+        assignment["changed_at"]=((!changed || restored) && !due && !force && saved.contains("assignment") && saved["assignment"].value("path","")==path)?changedAt:now;
         if(slot.current.is_object() && slot.current.value("path","")==path && slot.pending.is_null()){slot.themeRequest=0;complete(output,assignment);}
         else apply(output,assignment,true,++themeRequest);
       }catch(const std::exception& e){slot.error=e.what();slot.retryAt=now+10;slot.policy.clear();}
@@ -174,13 +185,13 @@ private:
       if (!output.hasUsableGeometry() || slots.contains(key)) continue;
       slots.try_emplace(key);
       if (state["outputs"].contains(key)) {
-        try { apply(key, state["outputs"][key], false); }
+        try { slots.at(key).restoring=true;apply(key, state["outputs"][key], false); }
         catch (const std::exception& e) { slots.at(key).error = e.what(); slots.at(key).pending = nullptr; }
       }
     }
     runtime.textures.trimUnused();
   }
-  void apply(const std::string& outputName, const Json& assignment, bool present = true, std::uint64_t requestId = 0) {
+  void apply(const std::string& outputName, const Json& assignment, bool present = true, std::uint64_t requestId = 0, int handoffDuration = 0) {
     auto& slot = slots.at(outputName);
     slot.pendingVideo.reset();
     if (slot.background) slot.background->cancelPending();
@@ -205,12 +216,20 @@ private:
         slot.video.reset(); complete(outputName, assignment);
       } else {slot.error = "Could not decode image; previous wallpaper retained";slot.retryAt=nowSeconds()+10;if(assignment.value("automatic",false))slot.policy.clear();}
       DeferredCall::callLater([this] { runtime.textures.trimUnused(); });
-    },assignment.value("picker", ""), !present?WallpaperPresentation::Immediate:
-      assignment.value("automatic",false)?(assignment.value("timed_rotation",false)?WallpaperPresentation::Background:WallpaperPresentation::WorkspaceArrival):WallpaperPresentation::Foreground, buckets.value("workspace_transition_ms",300));
+    },assignment.value("picker", ""), !present?(handoffDuration?WallpaperPresentation::PickerHandoff:WallpaperPresentation::Immediate):
+      assignment.value("automatic",false)?(assignment.value("timed_rotation",false)?WallpaperPresentation::Background:WallpaperPresentation::WorkspaceArrival):WallpaperPresentation::Foreground, handoffDuration?handoffDuration:buckets.value("workspace_transition_ms",300));
   }
   void rememberAssignment(const Json& assignment) {
-    if(assignment.contains("context"))state["contexts"][assignment.at("context").get<std::string>()]={
-      {"assignment",assignment},{"bucket",assignment.value("bucket","all")},{"changed_at",assignment.value("changed_at",nowSeconds())}};
+    if(assignment.contains("context")) {
+      auto& saved=state["contexts"][assignment.at("context").get<std::string>()];
+      const auto old=saved.is_object()?saved:Json::object();
+      const auto started=assignment.value("changed_at",nowSeconds());
+      const auto bucket=assignment.value("bucket","all");
+      saved={{"assignment",assignment},{"bucket",bucket},{"changed_at",started}};
+      if(old.value("changed_at",0LL)==started && old.value("bucket","")==bucket
+        && old.value("assignment",Json::object()).value("path","")==assignment.value("path","") && old.contains("rotation_timer"))
+        saved["rotation_timer"]=old["rotation_timer"];
+    }
     if(assignment.contains("workspace_key")) {
       const auto key=assignment["workspace_key"].get<std::string>();
       if(key.starts_with("[\"name\","))state["contexts"][key]=state["contexts"][assignment.at("context").get<std::string>()];
@@ -287,6 +306,8 @@ private:
     runtime.textures.invalidatePath(path.string());
     const auto picker=request.value("picker", "");
     if(!picker.empty() && std::ranges::find(galleryIds,picker)==galleryIds.end())return failure("Unknown picker layout");
+    const int handoffDuration=request.value("handoff_ms",0);
+    if(handoffDuration<0 || handoffDuration>15000 || (handoffDuration && (picker.empty() || request.value("present",true))))return failure("Invalid picker handoff duration");
     Json assignment{{"picker",picker},{"path", path.string()}, {"mode", mode}, {"media", isVideo(path) ? "video" : "image"}};
     if (isVideo(path)) { assignment["paused"] = false; assignment["muted"] = true; assignment["volume"] = 50; }
     const auto requestId = ++themeRequest;
@@ -296,7 +317,7 @@ private:
         state["stopped"][key]=false;slot.retryAt=0;
         const auto binding=buckets["workspaces"].value(workspaceBindingKey(buckets,activeWorkspace(key)),Json::object());
         slot.policy=contextFor(key)+":"+(binding.contains("path")?binding.dump():effectiveBucket(buckets,activeWorkspace(key)));
-        apply(key, chosen, request.value("present", true), requestId);
+        apply(key, chosen, request.value("present", true), requestId, handoffDuration);
       }
       catch (const std::exception& e) { slot.pending = nullptr; slot.error = e.what(); }
     }

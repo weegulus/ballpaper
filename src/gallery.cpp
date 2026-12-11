@@ -1,4 +1,5 @@
 #include "gallery.h"
+#include "selection_effect.h"
 #include "colour_picker.h"
 #include "render/backend/render_backend.h"
 #include "render/core/shader_program.h"
@@ -32,7 +33,7 @@ void main(){
 precision highp float;
 uniform sampler2D image,badges,secondary_image;
 uniform vec2 secondary_size;
-uniform float secondary_mix;
+uniform float secondary_mix, selection_effect;
 uniform vec2 image_size,card_size,canvas_size,origin,pixel_scale,surface_size;
 uniform float opacity,ready,failed,chosen,hovered,video,slope,slice_width;
 uniform int shape;
@@ -142,7 +143,8 @@ void main(){
   }
   if(chrome>.5 && failed>.5){vec2 q=(uv-.5)*card_size;float cross=min(segment(q,vec2(-10,-10),vec2(10,10)),segment(q,vec2(-10,10),vec2(10,-10)));color=mix(color,vec3(.9,.4,.35),1.0-smoothstep(1.0,2.0,cross));}
   float a=coverage+(1.0-coverage)*shadow;
-  gl_FragColor=vec4(color*coverage,a)*opacity;
+  if(selection_effect>.5)gl_FragColor=source*coverage*opacity;
+  else gl_FragColor=vec4(color*coverage,a)*opacity;
 })");
     // Render the tiny badge atlas once with the same native font stack as the UI.
     auto* surface=cairo_image_surface_create(CAIRO_FORMAT_ARGB32,120,80);
@@ -277,7 +279,7 @@ void Gallery::prepare(){
   cache.trimUnused(grid()?48:8);
 }
 std::optional<std::size_t> Gallery::hit(float x,float y)const{
-  if(x<0 || y<0 || x>=width || y>=height)return {};
+  if(x<0 || x>=width || ((!allowOverflow || grid()) && (y<0 || y>=height)))return {};
   auto cards=layout();for(auto i=cards.rbegin();i!=cards.rend();++i)if(i->alpha>.05F && i->hit(x,y)) {
     if(i->secondaryIndex) {
       auto primary=assets.find(i->index),other=assets.find(*i->secondaryIndex);
@@ -285,6 +287,17 @@ std::optional<std::size_t> Gallery::hit(float x,float y)const{
     }
     return i->index;
   }return {};
+}
+std::pair<float,float> Gallery::verticalBounds() const {
+  float top=0,bottom=height;
+  if(allowOverflow && !grid())for(const auto& card:layout()) {
+    if(card.alpha<=.05F)continue;
+    for(float u:{0.F,1.F})for(float v:{0.F,1.F}) {
+      const auto point=card.project(u,v);
+      top=std::min(top,point.y);bottom=std::max(bottom,point.y);
+    }
+  }
+  return {top,bottom};
 }
 std::size_t Gallery::repeatTarget(int step)const{
   if(items.empty())return 0;
@@ -317,19 +330,32 @@ bool Gallery::beginDeparture(float top,float screenHeight,TextureHandle texture)
   departureSelection=cards.rend()-chosen-1;
   for(auto& card:cards)card.y+=top;
   departureCards=std::move(cards);departureTop=top;departureHeight=screenHeight;
-  departureProgress=0;departureTexture=texture;
+  departureProgress=expansionProgress=0;departureTexture=texture;
   return true;
 }
-void Gallery::setDepartureProgress(float progress){departureProgress=progress;if(changed)changed();}
+void Gallery::setDepartureProgress(float progress,float expansion){departureProgress=progress;expansionProgress=expansion<0?progress:expansion;if(changed)changed();}
 void Gallery::cancelDeparture(){departureCards.clear();departureTexture={};if(changed)changed();}
 void Gallery::draw(RenderBackend& backend,const CustomDrawContext& c)const{
+  const bool departing=!departureCards.empty();
+  const auto settings=style?*style:defaultLayoutStyle(view);
+  const auto expansion=settings.expansionEffect=="default"?std::string(defaultMotion(view)):settings.expansionEffect;
+  GalleryCard selectedCard;
+  TextureHandle processed;
+  if(departing) {
+    selectedCard=departingCard(departureCards[departureSelection],departureMotion(expansion,view),true,expansionProgress,width,departureHeight);
+    if(expansion=="slat-turn") {
+      const auto slats=slatExpansionTexture(backend,processed.valid()?processed:departureTexture,expansionProgress,selectedCard.width,selectedCard.height,c.pixelScaleX);
+      if(slats.valid())processed=slats;
+    }
+  }
   auto& program=backend.extension<GalleryProgram>();program.initialize();auto id=program.shader.id();
   auto loc=[id](const char* name){return glGetUniformLocation(id,name);};
   backend.setBlendMode(RenderBlendMode::PremultipliedAlpha);glUseProgram(id);
   glUniform2f(loc("surface_size"),c.surfaceWidth,c.surfaceHeight);glUniform2f(loc("canvas_size"),width,height);
-  const bool departing=!departureCards.empty();
-  const float opening=departureProgress*departureProgress*(3-2*departureProgress);
-  glUniform2f(loc("vertical_clip"),departing?departureTop*(1-opening):0,
+  const float opening=expansionProgress*expansionProgress*(3-2*expansionProgress);
+  if(allowOverflow && !grid())
+    glUniform2f(loc("vertical_clip"),-c.transform.m[7],c.surfaceHeight-c.transform.m[7]);
+  else glUniform2f(loc("vertical_clip"),departing?departureTop*(1-opening):0,
     departing?std::lerp(departureTop+height,departureHeight,opening):height);
   glUniform2f(loc("pixel_scale"),c.pixelScaleX,c.pixelScaleY);glUniform2f(loc("origin"),c.transform.m[6],c.transform.m[7]);
   glUniformMatrix3fv(loc("transform"),1,GL_FALSE,c.transform.m.data());
@@ -338,7 +364,6 @@ void Gallery::draw(RenderBackend& backend,const CustomDrawContext& c)const{
   glUniform1i(loc("secondary_image"),2);
   glUniform1f(loc("chrome"),!layer);
   glUniform1f(loc("selection_mode"),selectionMode);
-  const auto settings=style?*style:defaultLayoutStyle(view);
   glUniform2f(loc("ring_size"),settings.ringWidth/200,settings.ringHeight/200);
   glUniform1f(loc("border_width"),style?style->borderWidth:0);
   const auto border=style?std::stoul(resolvedBorderColour(style->borderColor,style->borderThemeRole).substr(1),nullptr,16):0xffffff;
@@ -348,12 +373,13 @@ void Gallery::draw(RenderBackend& backend,const CustomDrawContext& c)const{
     const auto other=card.secondaryIndex?assets.find(*card.secondaryIndex):assets.end();
     const Asset* b=other==assets.end()?nullptr:other->second.get();
     if((!a || !a->texture.valid()) && b && b->texture.valid())a=b;
-    const bool blend=a && a!=b && a->texture.valid() && b && b->texture.valid();
+    const bool blend=!chosenDeparture && a && a!=b && a->texture.valid() && b && b->texture.valid();
     glActiveTexture(GL_TEXTURE2);glBindTexture(GL_TEXTURE_2D,blend?b->texture.id.value():0);
     glUniform2f(loc("secondary_size"),blend?b->texture.width:1,blend?b->texture.height:1);
     glUniform1f(loc("secondary_mix"),blend?card.secondaryMix:0);
     glActiveTexture(GL_TEXTURE0);
-    const auto imageTexture=chosenDeparture?departureTexture:a?a->texture:TextureHandle{};
+    const auto imageTexture=chosenDeparture?(processed.valid()?processed:departureTexture):a?a->texture:TextureHandle{};
+    glUniform1f(loc("selection_effect"),chosenDeparture && processed.valid());
     bool valid=imageTexture.valid();
     glBindTexture(GL_TEXTURE_2D,valid?imageTexture.id.value():0);
     glUniform2f(loc("image_size"),valid?imageTexture.width:1,valid?imageTexture.height:1);
@@ -367,22 +393,19 @@ void Gallery::draw(RenderBackend& backend,const CustomDrawContext& c)const{
     glUniform3f(loc("radial_angles"),card.radialMin,card.radialMax,card.radialGap);
     glUniform1i(loc("shape"),particles?3:card.shape);glUniform1f(loc("opacity"),card.alpha*c.opacity);
     float pad=particles?0:.08F;
-    const std::array<std::array<float,2>,6> uv{{{-pad,-pad},{1+pad,-pad},{-pad,1+pad},{-pad,1+pad},{1+pad,-pad},{1+pad,1+pad}}};
-    std::array<float,30> vertices{};
-    for(int i=0;i<6;++i){auto p=card.project(uv[i][0],uv[i][1]);vertices[i*5]=p.x;vertices[i*5+1]=p.y;vertices[i*5+2]=p.w;vertices[i*5+3]=uv[i][0];vertices[i*5+4]=uv[i][1];}
+    const auto vertices=cardMesh(card,chosenDeparture && expansion=="slat-turn"?0:pad);
     auto point=static_cast<GLuint>(glGetAttribLocation(id,"point")),texture=static_cast<GLuint>(glGetAttribLocation(id,"texcoord"));
     glBindBuffer(GL_ARRAY_BUFFER,0);glVertexAttribPointer(point,3,GL_FLOAT,GL_FALSE,5*sizeof(float),vertices.data());glVertexAttribPointer(texture,2,GL_FLOAT,GL_FALSE,5*sizeof(float),vertices.data()+3);
-    glEnableVertexAttribArray(point);glEnableVertexAttribArray(texture);glDrawArrays(GL_TRIANGLES,0,6);glDisableVertexAttribArray(point);glDisableVertexAttribArray(texture);
+    glEnableVertexAttribArray(point);glEnableVertexAttribArray(texture);glDrawArrays(GL_TRIANGLES,0,vertices.size()/5);glDisableVertexAttribArray(point);glDisableVertexAttribArray(texture);
   };
   if(view==GalleryView::Sandy && !preview) {
     GalleryCard dust{0,width/2,height/2+(departing?departureTop:0),width,height};
     dust.alpha=departing?1-std::min(1.F,departureProgress*3):1;draw(dust,true);
   }
   if(departing) {
-    const auto motion=departureMotion(settings.departureEffect,view);
     for(std::size_t i=0;i<departureCards.size();++i)if(i!=departureSelection)
-      draw(departingCard(departureCards[i],motion,false,departureProgress,width,departureHeight),false);
-    draw(departingCard(departureCards[departureSelection],motion,true,departureProgress,width,departureHeight),false,true);
+      draw(departingEffectCard(departureCards[i],settings.departureEffect,view,departureProgress,width,departureHeight),false);
+    draw(selectedCard,false,true);
   } else for(const auto& card:layout())draw(card,false);
 }
 }

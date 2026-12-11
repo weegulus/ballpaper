@@ -56,6 +56,41 @@ the real native Noctalia config export and palette selection when installed.
 named and unnamed workspace assignments, compact controls and persistence while
 retaining current workspace assignments, buckets and wallpaper files.
 
+## Composable picker effects
+
+```sh
+nix develop --command python3 tests/selection_composition.py
+nix develop --command python3 tests/selection_composition.py --slats
+nix develop --command python3 tests/picker_handoff.py
+nix develop --command python3 tests/effect_picker_ui.py
+nix develop --command python3 tests/picker_departure.py
+nix develop --command python3 tests/transitions.py --community
+```
+
+These tests use isolated headless Sway sessions. The composition test exercises
+all eight picker shapes, legacy transition migration, the original Studio slats
+geometry and lighting, independent departure/expansion timing, fullscreen hold,
+window reveal, cancellation and failed installation. The UI test assigns both
+picker roles through the shared library, checks persistence and captures the
+preview and compact layout. The handoff test verifies that the selected image
+stays visible through installation and reveal.
+
+`tests/foreground_transition.py` checks that manual choices bypass saved swap
+effects and leave application windows visible. `tests/background_rotation.py`
+checks that automatic rotation still animates behind windows. `tests/transitions.py`
+exercises the effect catalogue through the rotation path and in-app previews.
+Artifacts and logs are written under the temporary directory printed by each test.
+
+Spinning slats uses the existing Studio shader with the selected image on both
+faces and transparency between slats. Do not add reduced imitations of existing
+effects for new roles. Wallpaper swap shaders are not picker transitions.
+
+`tests/schedule_ui.py` verifies Schedule effect controls, mixed durations, random
+ranges, invalid-range rejection, enable/disable retention and compact editing.
+`tests/random_schedule.py` verifies persisted random waits across service restarts,
+actual timed swaps and disabling rotation. Bucket unit tests cover legacy fixed
+intervals, range validation and sampling once per cycle.
+
 ## Website and workflow checks
 
 ```sh

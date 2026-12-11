@@ -22,6 +22,9 @@ struct GalleryCard {
 };
 float departureExpansion(float progress);
 GalleryCard departingCard(const GalleryCard&, GalleryView, bool chosen, float progress, float width, float height);
+GalleryCard departingEffectCard(const GalleryCard&, std::string_view effect, GalleryView picker, float progress, float width, float height);
+// Interleaved screen x/y/w and original card u/v. Exact endpoints retain the picker mask.
+std::vector<float> cardMesh(const GalleryCard&, float padding=0);
 int galleryColumns(GalleryView view,float width,const LayoutStyle* style=nullptr,std::size_t count=0);
 int galleryCapacity(GalleryView view,float width,float height,const LayoutStyle* style=nullptr,std::size_t count=0);
 std::vector<GalleryCard> galleryLayout(GalleryView view,std::size_t count,std::size_t selected,double position,

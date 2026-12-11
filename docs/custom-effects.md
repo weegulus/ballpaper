@@ -7,8 +7,9 @@ My effects unchanged.
 
 Importing does not change your desktop default. Preview the result, adjust its
 duration and direction, then **Save** to use it for future wallpaper changes.
-The app preview and desktop use the same effect renderer. Per-picker **App
-transition** controls can also choose imported effects.
+The app preview and desktop use the same effect renderer. Imported effects are
+tagged **Automatic swap** and are used for wallpaper rotation. Picker departure
+and expansion have their own motion effects.
 
 ## A working package
 
@@ -63,12 +64,12 @@ be smaller than 128 KiB. The library supports 64 imported effects.
 
 ## Organise and restore
 
-**My effects** searches names and descriptions; **Ctrl+F** focuses its search.
+**My effects** searches names, descriptions and role tags; **Ctrl+F** focuses its search.
 Hover over a card to play its preview and click it to open the editor. Preview
 cards use two bundled sample images. The editor uses your own library when it
 contains images, with the samples as a fallback.
 
-**Remove** takes a card out of My effects. **Add effects** restores removed
+**Hide** takes a card out of My effects. **Add effects** restores removed
 bundled or imported cards. Removal does not change an existing desktop default
 or per-picker setting. Imported shader source is retained so those references
 keep working. Original import files are never edited or deleted.

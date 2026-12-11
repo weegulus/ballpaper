@@ -92,10 +92,10 @@ Background::Background(Runtime& runtime, wl_output* output)
   surface.setConfigureCallback([this](auto, auto) { layout(); });
   surface.setScaleChangedCallback([this](float) { layout(); });
   player.changed = [this] { paint(); };
-  surface.setFrameTickCallback([this](float dt) { if (!presentation) player.advance(dt); });
+  surface.setFrameTickCallback([this](float dt) { if (!presentation && !handoffCompletion) player.advance(dt); });
   if (!surface.initialize()) throw std::runtime_error("Compositor does not provide a usable background layer surface");
 }
-Background::~Background() { lifetime.reset(); presentation.reset(); player.changed = {}; surface.setSceneRoot(nullptr); }
+Background::~Background() { handoffTimer.stop();lifetime.reset(); presentation.reset(); player.changed = {}; surface.setSceneRoot(nullptr); }
 void Background::paint() {
   if (presentation) {
     // Install the final desktop immediately. Only the foreground copy animates,
@@ -113,6 +113,11 @@ void Background::paint() {
     if (player.animating()) surface.requestFrameTick();
   }
   if (!player.animating()) runtime.textures.trimUnused();
+  if (!player.animating() && handoffCompletion) {
+    handoffTimer.stop();
+    surface.renderNow();
+    auto completion=std::move(handoffCompletion);handoffCompletion={};completion(true);
+  }
 }
 void Background::presentTransition() {
   ++presentationSerial;
@@ -140,6 +145,10 @@ void Background::presentTransition() {
   if (!presentation->surface.initialize()) presentation.reset();
 }
 void Background::apply(const std::string& path, const std::string& fit, std::function<void(bool)> completion, const std::string&, WallpaperPresentation mode, int workspaceDuration) {
+  // Explicit choices already express the requested destination. Only automated
+  // swaps animate between wallpapers; picker layers own their expansion.
+  if(mode==WallpaperPresentation::Foreground)mode=WallpaperPresentation::Immediate;
+  handoffTimer.stop();handoffCompletion={};
   if(mode!=WallpaperPresentation::Foreground){++presentationSerial;presentation.reset();}
   TransitionConfig settings;
   try {
@@ -148,8 +157,8 @@ void Background::apply(const std::string& path, const std::string& fit, std::fun
   }
   catch (const std::exception& e) { std::cerr << "ballpaper: " << e.what() << "; using default transition\n"; }
   // Workspace arrivals use their own quiet crossfade, independent of
-  // the configured wallpaper effect used for rotation and explicit selections.
-  if(mode==WallpaperPresentation::WorkspaceArrival) {
+  // the configured wallpaper effect used for timed rotation.
+  if(mode==WallpaperPresentation::WorkspaceArrival || mode==WallpaperPresentation::PickerHandoff) {
     settings=TransitionConfig{};settings.duration=workspaceDuration;
     if(!workspaceDuration)settings.effect="instant";
   }
@@ -159,6 +168,17 @@ void Background::apply(const std::string& path, const std::string& fit, std::fun
     if (success) {
       if (mode==WallpaperPresentation::Foreground && player.animating()) presentTransition();
       else { ++presentationSerial; presentation.reset(); }
+      if(mode==WallpaperPresentation::PickerHandoff && player.animating()) {
+        handoffCompletion=std::move(completion);
+        // Background frame callbacks can stop under an opaque window. Drive this
+        // finite handoff by elapsed time and commit it even while occluded.
+        handoffTimer.startRepeating(std::chrono::milliseconds(16),[this,last=std::chrono::steady_clock::now()]() mutable {
+          const auto now=std::chrono::steady_clock::now();
+          const float elapsed=std::chrono::duration<float,std::milli>(now-last).count();last=now;
+          player.advance(elapsed);surface.renderNow();
+        });
+        paint();surface.renderNow();return;
+      }
       if (mode==WallpaperPresentation::Immediate) {
         // A picker owns the foreground animation. Commit the settled desktop
         // before acknowledging it, even when its frame callback is occluded.
@@ -168,7 +188,7 @@ void Background::apply(const std::string& path, const std::string& fit, std::fun
     completion(success);
   });
 }
-void Background::cancelPending() { player.cancelPending(); }
+void Background::cancelPending() { handoffTimer.stop();handoffCompletion={};player.cancelPending(); }
 void Background::layout() {
   root.setSize(surface.width(), surface.height()); image->setSize(surface.width(), surface.height());
   surface.requestRedraw();

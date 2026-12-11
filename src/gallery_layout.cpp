@@ -47,6 +47,20 @@ GalleryCard departingCard(const GalleryCard& source,GalleryView view,bool chosen
   }
   return card;
 }
+GalleryCard departingEffectCard(const GalleryCard& source,std::string_view effect,GalleryView picker,float progress,float width,float height) {
+  if(effect!="crossfade")return departingCard(source,departureMotion(effect,picker),false,progress,width,height);
+  auto card=source;const float t=std::clamp(progress,0.F,1.F);
+  // Exactly the basic Crossfade shader's image-to-transparent interpolation.
+  card.alpha*=1-t*t*(3-2*t);return card;
+}
+std::vector<float> cardMesh(const GalleryCard& card,float padding) {
+  std::vector<float> vertices;vertices.reserve(30);
+  for(const auto uv:std::array<std::array<float,2>,6>{{{-padding,-padding},{1+padding,-padding},{-padding,1+padding},{-padding,1+padding},{1+padding,-padding},{1+padding,1+padding}}}) {
+    const auto point=card.project(uv[0],uv[1]);
+    vertices.insert(vertices.end(),{point.x,point.y,point.w,uv[0],uv[1]});
+  }
+  return vertices;
+}
 GalleryPoint GalleryCard::project(float u,float v) const {
   float px=(u-.5F)*width,py=(v-.5F)*height;
   const float focal=std::max(1200.F,width);

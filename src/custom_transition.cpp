@@ -9,7 +9,7 @@ std::string customTransitionFragment(const std::string& source){
   return std::string(transitionFragment)+R"(
 uniform float ratio;
 vec4 getFromColor(vec2 p){return fitted(outgoing,previous_size,previous_fit,p);}
-vec4 getToColor(vec2 p){return fitted(incoming,current_size,current_fit,p);}
+vec4 getToColor(vec2 p){return incomingColor(p);}
 )"+source+R"(
 void main(){gl_FragColor=transitionOutput(progress<=0.?getFromColor(uv):progress>=1.?getToColor(uv):transition(uv));}
 )";
@@ -38,7 +38,7 @@ bool drawCustomTransition(const TransitionNode& node,RenderBackend& backend,cons
   glUniform2f(loc("pixel_scale"),c.pixelScaleX,c.pixelScaleY);
   glUniform1i(loc("current_fit"),fitNumber(node.mode));glUniform1i(loc("previous_fit"),fitNumber(node.previousMode));
   glUniform1f(loc("progress"),node.previous.valid()?node.progress:1);glUniform1f(loc("opacity"),c.opacity);
-  glUniform1i(loc("opaque_stage"),node.opaqueStage);glUniform1f(loc("ratio"),c.width/c.height);
+  glUniform1i(loc("opaque_stage"),node.opaqueStage);glUniform1i(loc("transparent_target"),node.transparentTarget);glUniform1f(loc("ratio"),c.width/c.height);
   const auto& d=node.config.direction;glUniform2f(loc("direction"),d=="left"?-1:d=="right"?1:0,d=="up"?-1:d=="down"?1:0);
   glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,node.current.id.value());glUniform1i(loc("incoming"),0);
   glActiveTexture(GL_TEXTURE1);glBindTexture(GL_TEXTURE_2D,old.id.value());glUniform1i(loc("outgoing"),1);

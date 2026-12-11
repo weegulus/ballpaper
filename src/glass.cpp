@@ -28,11 +28,13 @@ precision highp float;
 uniform sampler2D image;
 uniform vec2 size, capture_origin, capture_size, pixel_scale;
 uniform float frost, glass, selected, hovered, pressed, opacity, tint_fallback;
+uniform float surface, surface_opacity, corner_radius;
 uniform vec3 tint, base, sheen;
 varying vec2 local;
 float roundedDistance(vec2 p) {
-  vec2 q = abs(p - size * 0.5) - size * 0.5 + 10.0;
-  return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 10.0;
+  float radius = min(corner_radius, min(size.x, size.y) * 0.5);
+  vec2 q = abs(p - size * 0.5) - size * 0.5 + radius;
+  return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - radius;
 }
 vec4 sampleAt(vec2 pixel) {
   return texture2D(image, clamp((pixel - capture_origin) / capture_size,
@@ -43,6 +45,10 @@ void main() {
   float coverage = clamp(0.5 - distance * min(pixel_scale.x, pixel_scale.y), 0.0, 1.0);
   if (coverage <= 0.0) discard;
   vec4 original = sampleAt(gl_FragCoord.xy);
+  if (surface > 0.5) {
+    gl_FragColor = mix(original, vec4(base * surface_opacity, surface_opacity), coverage * opacity);
+    return;
+  }
   vec4 material;
   if (glass < 0.5) {
     material = vec4(mix(mix(base, sheen, hovered * 0.06), tint, selected), 1.0);
@@ -92,11 +98,12 @@ void GlassNode::draw(RenderBackend& backend, const CustomDrawContext& c) const {
   GLint viewport[4]; glGetIntegerv(GL_VIEWPORT, viewport);
   const auto origin = c.transform.transformPoint(0, 0);
   const auto end = c.transform.transformPoint(c.width, c.height);
-  // Buttons are axis aligned. Copy only the small padded region needed by the lens/kernel.
-  const int x = std::max(viewport[0], int(std::floor(origin.x * c.pixelScaleX)) + viewport[0] - int(18 * c.pixelScaleX));
-  const int y = std::max(viewport[1], viewport[1] + viewport[3] - int(std::ceil(end.y * c.pixelScaleY)) - int(18 * c.pixelScaleY));
-  const int right = std::min(viewport[0] + viewport[2], viewport[0] + int(std::ceil(end.x * c.pixelScaleX)) + int(18 * c.pixelScaleX));
-  const int top = std::min(viewport[1] + viewport[3], viewport[1] + viewport[3] - int(std::floor(origin.y * c.pixelScaleY)) + int(18 * c.pixelScaleY));
+  // Surfaces are axis aligned. Only glass controls need padding for the lens/kernel.
+  const int padding = surface ? 0 : 18;
+  const int x = std::max(viewport[0], int(std::floor(origin.x * c.pixelScaleX)) + viewport[0] - int(padding * c.pixelScaleX));
+  const int y = std::max(viewport[1], viewport[1] + viewport[3] - int(std::ceil(end.y * c.pixelScaleY)) - int(padding * c.pixelScaleY));
+  const int right = std::min(viewport[0] + viewport[2], viewport[0] + int(std::ceil(end.x * c.pixelScaleX)) + int(padding * c.pixelScaleX));
+  const int top = std::min(viewport[1] + viewport[3], viewport[1] + viewport[3] - int(std::floor(origin.y * c.pixelScaleY)) + int(padding * c.pixelScaleY));
   if (right <= x || top <= y) return;
   glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, p.snapshot);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
@@ -117,6 +124,9 @@ void GlassNode::draw(RenderBackend& backend, const CustomDrawContext& c) const {
   glUniform1f(loc("tint_fallback"), tintFallback);
   glUniform1f(loc("hovered"), hovered); glUniform1f(loc("pressed"), pressed);
   glUniform1f(loc("opacity"), c.opacity);
+  glUniform1f(loc("surface"), surface);
+  glUniform1f(loc("surface_opacity"), std::clamp(surfaceOpacity, 0.0F, 1.0F));
+  glUniform1f(loc("corner_radius"), cornerRadius);
   const auto tint=destructive?error:accent;
   glUniform3f(loc("tint"), tint.r,tint.g,tint.b);
   glUniform3f(loc("base"),base.r,base.g,base.b);

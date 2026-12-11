@@ -152,30 +152,35 @@ colour**, then **Save** the layout.
 | Collection | Card width/height, spacing, tilt, corners |
 | Fan | Spread, aim angle, wallpaper count, gap, screen edge, four focus distances, centre opening |
 
-Choose a wallpaper effect from the dropdown beside **View** in Library or
-Wallhaven. Its duration and supported direction, plus the adjacent **Window
-reveal** timing, save immediately and apply to every layout in both places.
-Switching between Slices, Fan and other views keeps the same effect and timing.
-The existing global settings are retained; older per-layout app-effect overrides
-are no longer used. Layer picker settings contain only layout and departure controls.
-Layer pickers instead carry the selected image directly into fullscreen:
-Slices straightens and unfolds its slot, Depth lifts its card as the others recede,
-Wall drops the surrounding tiles back, Hex drops its neighbours while the chosen
-hex spins open, Sandy disperses its ring, Hand folds its other cards away,
-Collection slides its stack apart, and Fan peels away the surrounding sectors.
-The live desktop remains underneath this movement. Once the new background is
-installed, the fullscreen image fades to reveal the windows. In each layout's
-settings, scroll to **Departure effect**, **Departure duration**, and **Fullscreen
-hold**. **Picker default** uses the motions above; Unfold, Lift, Tile drop, Spin,
-Scatter, Fold away, Slide apart, and Peel away can be chosen for any picker while
-preserving its selected image's starting shape. Duration is independent of the
-Library wallpaper effect (500–10000 ms), and hold can be 0–3000 ms. Defaults are 2200 ms
-(2600 ms for Hex) and a 300 ms hold; older profiles retain longer saved timings.
-The first quarter separates the surrounding cards before expansion. Save keeps
-the current picker's choices; **Save & try layer** opens it immediately. **Reset**
-restores only that picker's defaults. Escape during movement restores the picker.
-This does not change the global effect or another picker's saved choice. These
-animations apply to still wallpapers; video playback is unchanged.
+Choose the effect, duration and direction under **Schedule → Swap transition**
+to configure scheduled wallpaper rotation. Manual choices apply directly; swap transitions
+are reserved for automated changes. Workspace arrivals retain their separate
+background fade.
+
+Layer pickers use two independent choices from the Effects library:
+**Departure** moves the other pieces away and **Expansion** grows the selected
+piece. Spinning slats retains the original Studio geometry and lighting with
+the selected wallpaper on both faces.
+
+Departure and expansion start together, each taking 500–10000 ms. Expansion
+keeps its own pace when departure is longer. The fullscreen hold (0–3000 ms)
+starts only after both finish. The selected image stays intact while the service
+installs the same wallpaper underneath, then the picker fades to reveal windows.
+The wallpaper never disappears and returns during handoff. Older picker transition
+choices are ignored and removed when the profile is next saved.
+
+**Browse** opens the unified library filtered to the role. **Preview mix** plays
+the complete combination over a mock desktop without applying a wallpaper or
+saving settings. **Save** keeps the current picker's choices; **Save & try layer**
+opens the real layer. **Reset** affects only that picker. Escape during movement
+restores the picker without changing the wallpaper; installation errors also
+restore the picker. These animations apply to still wallpapers; video playback
+is unchanged.
+
+Effects process Ballpaper's pixels only. Transparent holes reveal the actual
+live windows and desktop beneath; they do not distort those applications.
+No compositor shader extensions, screen capture or Umbriel-specific API is used.
+
 
 **Reset** restores only the layout being edited. Wall and Hex default to a
 full-screen multi-row grid, independently of the Slices band. Depth and Sandy
@@ -213,7 +218,9 @@ own departure animation, and Hand is unchanged.
 Zero corner radius gives straight corners; zero border width disables borders.
 Card sizes and bands use percentages; gaps, radii and borders use logical pixels.
 Hand's width follows the selected edge and its height extends inward from that
-edge. Transparent gaps and space outside a layout's band show the desktop.
+edge. Curved and overlapping desktop layouts can extend beyond their placement
+band, matching the editor diagram; those visible card portions remain clickable.
+Grids stay clipped to their viewport. Transparent gaps show the desktop.
 
 **Save** persists the style and current library. **Save & try layer** saves and
 opens the selector; Escape closes it and returns to settings. The selector has no
@@ -244,6 +251,9 @@ Use **Buckets** to organise wallpapers into overlapping groups. Create a bucket,
 then use **Add files…** to open the desktop's native multi-file chooser, or
 **Select from Library** to choose existing wallpapers. Library's **Select** mode
 shows checkboxes on each card, plus **Select all**, **Clear**, and **Add to bucket…**.
+Accepting the file chooser adds those files immediately, even without a configured
+Library folder. From Library, choosing a destination adds the selection in one
+step; starting from a bucket keeps that destination for the return action.
 The member list's **Remove** action removes membership only; files stay on disk.
 A wallpaper can belong to any number of buckets. **All wallpapers** always contains
 the supported images and videos in your library folder.
@@ -260,7 +270,14 @@ to the bucket being displayed, including workspace-assigned buckets. Layout size
 and appearance remain shared.
 
 The separate **Schedule** page configures each bucket, including All wallpapers.
-Set an interval in seconds, minutes, hours or days; **0** turns it off. Choose shuffle without repeats, name A–Z,
+Each bucket card has an **Every / Random** dropdown and compact hours, minutes
+and seconds fields. Edit them in place and press Enter or the inline **Save**. Mixed durations such as 1 hour 30 minutes are supported. Random timing
+draws a new wait between the minimum and maximum after each wallpaper change.
+The chosen wait survives polling and service restarts. **Off** preserves the
+saved interval; setting a fixed interval to zero also disables rotation.
+The **Swap transition** controls at the top set the effect, duration and direction
+for all schedules. **Preview…** opens the effect library.
+Choose shuffle without repeats, name A–Z,
 name Z–A, newest first or oldest first. Date ordering uses file modification time.
 **Pause all**, **Resume all** and **Next now** control the service on all displays;
 the CLI also accepts a single output. Next now resumes rotation on that output.
@@ -364,8 +381,8 @@ ballpaperctl appearance source builtin
 CLI source changes take effect when the app next opens. Selecting Built-in stops
 following the export; the registered template remains available for reconnecting.
 
-Glass requests real desktop blur inside the
-rounded buttons using `ext-background-effect-v1`. This optional protocol is supported by Umbriel,
+Frosting requests real desktop blur across the app background, including cards
+and menus, using `ext-background-effect-v1`. This optional protocol is supported by Umbriel,
 [Niri 26.04+](https://github.com/niri-wm/niri/wiki/Window-Effects), and
 [current Hyprland](https://github.com/hyprwm/Hyprland/blob/main/src/protocols/BackgroundEffect.cpp).
 Ballpaper detects support instead of checking a compositor name. Older or unsupported
@@ -378,8 +395,9 @@ that compositor policy permits it for Ballpaper.
 **Frosting** is configurable from 0–100% with a slider, minus/plus, or Up/Down.
 Zero clears Ballpaper's blur request; nonzero requests blur and
 adjusts the glass veil. The compositor controls the actual blur radius and passes:
-the protocol does not provide a client strength setting. Flat buttons clear the request too. Umbriel must allow `appearance.blur.client_requests`
-and have blur enabled. Requests are updated with the app layout and rounded corners.
+the protocol does not provide a client strength setting. Button finish is independent
+of background blur. Umbriel must allow `appearance.blur.client_requests`
+and have blur enabled. Requests follow the window size.
 
 #### Optional Umbriel desktop distortion
 
@@ -393,7 +411,7 @@ not control this compositor preset. No compositor configuration is changed autom
 
 This is a window-level Umbriel enhancement, not a portable per-button lens API.
 Umbriel clips the preset to non-empty client blur regions when it honors those
-requests. With an empty request (zero frosting or Flat), PR #931 can
+requests. With an empty request (zero frosting), PR #931 can
 apply the preset across the translucent window instead. Remove the preset rule
 or set `backdrop_effect = "off"` to disable that compositor-owned effect. Normal
 client-requested blur needs no custom preset and is the portable default.
@@ -402,7 +420,8 @@ Drag **Background opacity**, use minus/plus, or press Left/Right for five-point
 steps. Home/End select 0%/100%; G changes finish and C changes
 colour source while Appearance is open.
 Changes preview live; **Save** (Ctrl+S) keeps them and **Revert** restores the
-last save. Backgrounds start at 75% opacity. Text, colour swatches and gallery
+last save. Backgrounds start at 75% opacity. Cards, menus and search fields use
+the same opacity without accumulating extra tint where surfaces overlap. Text, colour swatches and gallery
 images stay opaque; glass buttons transmit the backdrop. Settings live in
 `$XDG_CONFIG_HOME/ballpaper/appearance.json`. These controls affect the main app,
 not wallpaper rendering or the wallpaper-only selector layer.
@@ -484,45 +503,33 @@ remains editable. These effects follow their own choreography rather than the
 Slide/Wipe direction control. They use adapted MIT-licensed skwd shaders and
 lighting resources, with attribution in `THIRD_PARTY.md`; no Rust is required.
 
-The Effects library contains preview cards for Basic, Studio and Community
-effects. Search by name or description, hover to animate, and select a card to
-edit its timing. **Remove** hides a card from My effects; **Add effects** restores
-it. Removing a card preserves saved defaults and per-layout choices. Community adds 22 MIT-licensed workspace transitions adapted
-from the community Umbriel shader collection: Iris, Burn, Shatter, Tile Gravity,
-Glitch Phase, Dust Cloud, Wipe, Transporter, VHS Ripple, CRT Scanline, Melt,
-Noctalia Wave, Sand Collapse, Venetian Blinds, The Anomaly, Blood Sweep,
-Fractal Iris, Ghostly Tear, Rangoli Iris, Vampire Blood Wash, Vine Plait and
-Witching Hour. Selecting one loads its original duration (still editable).
-Community effects start with vertical navigation (Transporter beams rise; the
-others default down). Blood Sweep, Vine Plait, CRT Scanline, Noctalia Wave,
-Transporter and Venetian Blinds offer only Up/Down; Vampire Blood Wash offers
-its two original diagonals. Shatter, Tile Gravity and Sand Collapse retain
-downward gravity. Radial and directionless effects show Fixed motion. Burn,
-Melt, Witching Hour, Workspace wipe and VHS Ripple support all four directions. All render inside
-Ballpaper, including on other layer-shell compositors; Umbriel is not required.
-The preview continues to use your own library.
+The Effects library includes automatic wallpaper swaps, departures and expansions. Role tags and the role filter show where each effect can
+be used. Search includes names, descriptions and roles. **Hide** removes a card
+from the visible library without breaking saved assignments; **Add effects**
+restores hidden entries. Imported shaders currently support wallpaper changes.
+
+The community selection includes Iris, Burn, Shatter, Tile Gravity, Glitch,
+Dust Cloud, Transporter, VHS Ripple, CRT Scanline, Melt, Sand Collapse,
+Venetian Blinds, The Anomaly, Fractal Iris, Ghostly Tear, Rangoli Iris and
+Witching Hour. VHS distorts an in-place blend; it no longer slides the scene.
+Directional controls follow each effect's actual motion. Vine Plait, Blood
+Sweep, Vampire Blood Wash and Noctalia Wave have been retired. Existing
+references migrate to Crossfade; the duplicate Workspace wipe migrates to Wipe.
+Their saved timing is retained. All effects render within Ballpaper.
 
 **Save** (Ctrl+S) stores the desktop default in
 `$XDG_CONFIG_HOME/ballpaper/transitions.json`. **Revert** restores the last save;
 **Reset** previews the original 300 ms crossfade. Previewing and saving never
 apply a wallpaper or start desktop rotation. The preview hold time is only for
-the app. Each subsequent image application from Library, Wallhaven or `ballpaperctl`
-reads the saved effect, direction and duration without a daemon restart.
+the app. Automatic rotation reads the saved effect, direction and duration
+without a daemon restart and animates behind open windows. Manual choices in
+Library, Wallhaven and `ballpaperctl apply` install directly without playing a
+swap effect.
 
-Applying a still wallpaper plays the effect **above your open windows**, then
-fades away to reveal those windows with the new wallpaper already behind them.
-In **Library / Wallhaven → Window reveal**, set **Reveal starts** (0–100% through
-the effect) and **Fade duration** (100–5000 ms). The defaults start the reveal at
-70% and fade over 900 ms, overlapping the end of the effect. Changes save immediately
-and apply to every layout in Library and Wallhaven, and to command-line effects.
-Layer pickers use the fade duration after their selected image reaches fullscreen
-and the background is ready; **Reveal starts** applies to old-to-new effects only. **Reset window timing**
-affects only the window timing. The library preview remains
-an effect preview; try a wallpaper change to see the windows return.
-The temporary `ballpaper-transition` layer takes no keyboard focus
-and lets clicks through. Instant changes and startup restoration stay in the
-background; Effects previews stay inside the app. This uses standard layer-shell
-surfaces on Umbriel, Niri and Hyprland.
+In **Library / Wallhaven → Window reveal**, set **Fade duration** (100–5000 ms,
+default 900 ms) for the layer picker. The fade starts after departure, expansion,
+fullscreen hold and wallpaper installation. **Reset window timing** restores
+the default. Effects previews stay inside the app.
 
 The app preview and desktop use the same native GPU renderer. This first set
 supports image-to-image transitions; videos are excluded from the effect
@@ -533,7 +540,7 @@ preview, and image/video handoffs retain their existing cut behaviour.
 - Eight native shader picker views, folder selection by path, recursive local
   browsing, asynchronous thumbnails, name search, hover and keyboard navigation.
 - PNG, JPEG and WebP images, per-display assignments, cover/contain/stretch/centre
-  fitting, 30 configurable image transition effects, reconnect handling and restart restoration.
+  fitting, a unified, role-tagged effect library, reconnect handling and restart restoration.
 - Local MP4, MKV, WebM, MOV and M4V video through supervised **mpvpaper/libmpv**;
   looping, thumbnails, per-display pause/resume, mute and volume. Videos start
   muted. Image/video handoffs do not yet crossfade.

@@ -6,11 +6,6 @@
 #include <sstream>
 namespace ballpaper {
 namespace {
-constexpr std::array descriptions{
- "Switch immediately, without animation.","Blend gently from one wallpaper to the next.","Push the old wallpaper off the display.","Reveal the new wallpaper behind a moving edge.","Reveal the new image through scattered pixels.",
- "Move through a sunlit, three-dimensional arcade.","Rotate a set of slats to reveal the next image.","Lift a scalloped photo cutout into colour.",
- "Warp the image through an arcane distortion.","Sweep a flowing red veil across the image.","Open a patterned, fractal iris.","Tear through a ghostly, translucent veil.","Reveal the image through a radial pattern.","Wash the scene with a diagonal red wave.","Weave the next wallpaper through curling vines.","Transform the scene through a dark, shifting veil.",
- "Burn away the old wallpaper.","Sweep across the scene with CRT scanlines.","Disperse the wallpaper into a cloud of dust.","Break the scene into digital glitches.","Open a circular aperture.","Melt the old image away.","Sweep a soft wave across the screen.","Let the old image collapse like sand.","Shatter the scene into falling fragments.","Drop the wallpaper away as falling tiles.","Slide through a rippling VHS distortion.","Beam the new wallpaper into view.","Open a set of horizontal blinds.","Sweep away the previous wallpaper."};
 std::string identity(const EffectDefinition& e) {
   std::uint64_t hash=14695981039346656037ULL;
   for(unsigned char c:e.name+"\n"+e.shader){hash^=c;hash*=1099511628211ULL;}
@@ -32,20 +27,17 @@ EffectDefinition* EffectLibrary::find(std::string_view id) {
 fs::path effectLibraryPath(){return configDirectory()/"effects.json";}
 EffectLibrary loadEffectLibrary(){
   EffectLibrary library;
-  for(std::size_t i=0;i<transitionEffects.size();++i){
-    const auto id=transitionEffects[i];
-    library.effects.push_back({std::string(id),std::string(transitionLabels[i]),descriptions[i],{},
-      isStudioTransition(id)?studioDuration(id):communityDuration(id),true});
-  }
+  for(const auto& e:builtinEffects)
+    library.effects.push_back({std::string(e.id),std::string(e.name),std::string(e.description),{},e.duration,true,e.roles});
   const auto path=effectLibraryPath();if(!fs::exists(path))return library;
   if(fs::file_size(path)>8*1024*1024)throw std::runtime_error("Effect library is too large.");
   std::ifstream in(path);auto data=Json::parse(in);
   if(data.value("version",0)!=1)throw std::runtime_error("Unsupported effect library version.");
   for(const auto& row:data.value("custom",Json::array())){
-    EffectDefinition e{row.at("id"),row.at("name"),row.value("description",""),row.at("shader"),row.value("duration_ms",1000)};
+    EffectDefinition e{row.at("id"),row.at("name"),row.value("description",""),row.at("shader"),row.value("duration_ms",1000),true,Wallpaper};
     validate(e);if(e.id!=identity(e) || library.find(e.id))throw std::runtime_error("Invalid or duplicate imported effect ID.");
     library.effects.push_back(std::move(e));
-    if(library.effects.size()>94)throw std::runtime_error("The library supports up to 64 imported effects.");
+    if(std::ranges::count_if(library.effects,[](const auto& e){return e.custom();})>64)throw std::runtime_error("The library supports up to 64 imported effects.");
   }
   for(const auto& id:data.value("hidden",std::vector<std::string>{}))if(auto* e=library.find(id))e->enabled=false;
   return library;
@@ -79,10 +71,13 @@ EffectDefinition readEffectImport(const fs::path& path){
 std::string addEffect(EffectLibrary& library,EffectDefinition effect){
   validate(effect);effect.id=identity(effect);
   if(auto* existing=library.find(effect.id))existing->enabled=true;
-  else{if(library.effects.size()>=94)throw std::runtime_error("The library supports up to 64 imported effects.");library.effects.push_back(effect);}
+  else{if(std::ranges::count_if(library.effects,[](const auto& e){return e.custom();})>=64)throw std::runtime_error("The library supports up to 64 imported effects.");library.effects.push_back(effect);}
   return effect.id;
 }
 std::string effectName(std::string_view id){
+  if(id=="default")return "Picker default";
+  if(id=="none")return "None";
+  if(const auto* e=builtinEffect(id))return std::string(e->name);
   auto it=std::ranges::find(transitionEffects,id);
   if(it!=transitionEffects.end())return std::string(transitionLabels[it-transitionEffects.begin()]);
   try{auto library=loadEffectLibrary();if(auto* e=library.find(id))return e->name;}catch(...){}

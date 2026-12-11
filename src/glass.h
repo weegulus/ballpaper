@@ -8,6 +8,9 @@ public:
   bool glass = true, selected = false, hovered = false, pressed = false, destructive = false;
   bool tintFallback = false;
   float frosting = 50;
+  // Panels replace the underlying fill so nested surfaces keep one opacity.
+  bool surface = false;
+  float surfaceOpacity = 1, cornerRadius = 10;
   Color base=rgba(.145F,.165F,.188F), sheen=rgba(.72F,.78F,.85F);
   Color accent=rgba(.918F,.773F,.608F), error=rgba(.894F,.588F,.569F);
   void draw(RenderBackend&, const CustomDrawContext&) const override;

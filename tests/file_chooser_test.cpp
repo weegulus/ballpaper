@@ -11,6 +11,7 @@ namespace {
 std::atomic_bool ready=false,running=true,folderSeen=false,multipleSeen=false,requestSeen=false;
 std::atomic_uint responseCode=0;
 std::atomic_bool hold=false;
+std::vector<std::string> fixturePaths;
 void method(GDBusConnection* bus,const gchar* sender,const gchar*,const gchar*,const gchar*,GVariant* args,GDBusMethodInvocation* call,gpointer) {
   const char *parent,*title,*token;GVariant* options;
   g_variant_get(args,"(&s&s@a{sv})",&parent,&title,&options);
@@ -23,14 +24,21 @@ void method(GDBusConnection* bus,const gchar* sender,const gchar*,const gchar*,c
   g_variant_unref(options);requestSeen=true;
   if(hold)return;
   GVariantBuilder result,uris;g_variant_builder_init(&result,G_VARIANT_TYPE_VARDICT);g_variant_builder_init(&uris,G_VARIANT_TYPE("as"));
-  g_variant_builder_add(&uris,"s","file:///tmp/space%20name.png");
-  if(multipleSeen)g_variant_builder_add(&uris,"s","file:///tmp/second.png");
+  if(fixturePaths.empty()) {
+    g_variant_builder_add(&uris,"s","file:///tmp/space%20name.png");
+    if(multipleSeen)g_variant_builder_add(&uris,"s","file:///tmp/second.png");
+  } else for(const auto& file:fixturePaths) {
+    auto* uri=g_filename_to_uri(file.c_str(),nullptr,nullptr);
+    g_variant_builder_add(&uris,"s",uri);g_free(uri);
+  }
   g_variant_builder_add(&result,"{sv}","uris",g_variant_builder_end(&uris));
   g_dbus_connection_emit_signal(bus,sender,path.c_str(),"org.freedesktop.portal.Request","Response",g_variant_new("(ua{sv})",responseCode.load(),&result),nullptr);
 }
 void require(bool condition,const char* message){if(!condition)throw std::runtime_error(message);}
 }
-int main() {
+int main(int argc,char** argv) {
+  const bool serve=argc>2 && std::string(argv[1])=="--serve";
+  if(serve)for(int i=2;i<argc;++i)fixturePaths.emplace_back(argv[i]);
   auto* testBus=g_test_dbus_new(G_TEST_DBUS_NONE);g_test_dbus_up(testBus);
   auto server=std::async(std::launch::async,[]{
     auto* context=g_main_context_new();g_main_context_push_thread_default(context);
@@ -47,6 +55,12 @@ int main() {
   int code=0;
   try {
     while(!ready)std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    if(serve) {
+      // A private portal for end-to-end UI tests; stdin EOF shuts it down.
+      std::cout<<g_test_dbus_get_bus_address(testBus)<<std::endl;
+      std::string line;std::getline(std::cin,line);
+      running=false;server.get();g_test_dbus_down(testBus);g_object_unref(testBus);return 0;
+    }
     std::atomic_bool alive=true;
     auto paths=chooseFiles("Add wallpapers",false,true,"/tmp",alive);
     require(multipleSeen&&!folderSeen&&paths.size()==2&&paths[0]=="/tmp/space name.png","Multiple-file portal response or URI decoding failed");

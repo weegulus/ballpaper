@@ -6,7 +6,7 @@
 namespace ballpaper {
 fs::path transitionConfigPath() { return layerConfigPath().parent_path() / "transitions.json"; }
 void validateTransitionConfig(const TransitionConfig& c) {
-  if (std::ranges::find(transitionEffects, c.effect) == transitionEffects.end() && !loadEffectLibrary().find(c.effect)) throw std::runtime_error("Unknown transition effect");
+  if (!supportsEffect(c.effect,Wallpaper) && !(c.effect.starts_with("custom-") && loadEffectLibrary().find(c.effect))) throw std::runtime_error("Unknown transition effect");
   if (std::ranges::find(transitionDirections, c.direction) == transitionDirections.end()) throw std::runtime_error("Unknown transition direction");
   if (c.duration < 100 || c.duration > 5000) throw std::runtime_error("Transition duration must be 100–5000 ms");
   if (c.interval < 500 || c.interval > 30000) throw std::runtime_error("Preview interval must be 500–30000 ms");
@@ -31,6 +31,7 @@ TransitionConfig loadTransitionConfig() {
   TransitionConfig c{data.value("effect", "crossfade"), data.value("direction", std::string(defaultTransitionDirection(data.value("effect", "crossfade")))),
     data.value("duration_ms", 300), data.value("preview_interval_ms", 3000),
     data.value("window_reveal_start_percent", 70), data.value("window_reveal_duration_ms", 900)};
+  c.effect=std::string(migratedEffect(c.effect));
   validateTransitionConfig(c);
   c.direction = effectiveTransitionDirection(c.effect, c.direction);
   return resolveTransitionConfig(std::move(c));

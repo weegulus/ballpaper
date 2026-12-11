@@ -2,6 +2,7 @@
 #include "gallery_layout.h"
 #include "model.h"
 #include "layer_config.h"
+#include "transition_config.h"
 #include "scroll_input.h"
 #include "render/scene/custom_draw_node.h"
 #include "render/core/async_texture_cache.h"
@@ -26,6 +27,7 @@ public:
   std::size_t scroll(int rows);
   std::size_t browseWheel(int direction);
   std::optional<std::size_t> hit(float x,float y) const;
+  std::pair<float,float> verticalBounds() const;
   void setHover(std::optional<std::size_t> value) { if(hovered==value)return;hovered=value;if(changed)changed(); }
   void draw(RenderBackend&,const CustomDrawContext&) const;
   std::size_t repeatTarget(int step) const;
@@ -35,13 +37,14 @@ public:
   bool selectionMode=false;
   std::set<std::string> checked;
   bool layer = false;
+  bool allowOverflow = false; // A desktop picker can extend beyond its layout band.
   float displayAspect = 0;
   std::optional<LayoutStyle> style;
   int columns() const {return galleryColumns(view,width,style?&*style:nullptr,items.size());}
   int capacity() const {return galleryCapacity(view,width,height,style?&*style:nullptr,items.size());}
   bool ready() const;
   bool beginDeparture(float top, float screenHeight, TextureHandle texture);
-  void setDepartureProgress(float progress);
+  void setDepartureProgress(float progress, float expansion=-1);
   void cancelDeparture();
   std::function<void()> changed;
 private:
@@ -64,7 +67,7 @@ private:
   float width=1,height=1,angle=0;
   std::vector<GalleryCard> departureCards;
   std::size_t departureSelection=0;
-  float departureProgress=0,departureTop=0,departureHeight=0;
+  float departureProgress=0,expansionProgress=0,departureTop=0,departureHeight=0;
   TextureHandle departureTexture;
   void ensureSelectionVisible(bool animate);
   double maxScroll() const;

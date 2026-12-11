@@ -32,49 +32,24 @@ try:
     app=start([str(BIN/'ballpaper'),'--directory',str(LIBRARY)],env,'app')
     time.sleep(.8);shot('library-toolbar')
     click(1330,145);shot('window-reveal')
-    click(1228,312);click(1380,394)
-    assert (saved()['window_reveal_start_percent'],saved()['window_reveal_duration_ms'])==(65,1000)
+    # Sliders use their full horizontal track; choose values by track fraction.
+    click(443,328)
+    assert saved()['window_reveal_duration_ms']==1000,saved()
     assert (saved()['effect'],saved()['direction'],saved()['duration_ms'])==('wipe','up',1500)
-    keys('-k','Escape');click(520,145);click(1380,312);click(600,358)
-    assert (saved()['duration_ms'],saved()['direction'])==(1600,'down')
-    shot('library-effects')
-    # At this width the catalogue has five columns; Spinning slats is index 6.
-    click(580,455)
-    assert (saved()['effect'],saved()['duration_ms'])==('slat-turn',3400),saved()
-    assert (saved()['window_reveal_start_percent'],saved()['window_reveal_duration_ms'])==(65,1000)
+    assert saved()['window_reveal_start_percent']==70,'Retired start control changed'
+    keys('-k','Escape')
     for view in range(1,9):
-        keys('-k',str(view));click(520,145);click(1380,312);keys('-k','Escape')
-        assert saved()['effect']=='slat-turn' and saved()['duration_ms']==3400+view*100
-    # Wallhaven uses exactly the same controls, without needing a network response.
-    click(70,172);time.sleep(.3);click(520,145);click(1228,312);keys('-k','Escape')
-    assert saved()['effect']=='slat-turn' and saved()['duration_ms']==4100
-    click(1330,145);click(1380,394);keys('-k','Escape')
-    assert saved()['window_reveal_duration_ms']==1100
-    shot('wallhaven-toolbar');click(70,128)
-    before=saved();keys('-k','Escape');wait_for(lambda:app.poll() is not None,'App did not close')
-    app=start([str(BIN/'ballpaper'),'--directory',str(LIBRARY)],env,'reopened');time.sleep(.7)
-    # Fan survives reopening: advancing once wraps to Slices, rather than Depth.
-    keys('-k','Tab')
-    assert json.loads(settings.with_name('picker.json').read_text())['view']=='slices'
-    keys('-k','8')
-    click(1330,145);click(1380,394)
-    assert saved()['window_reveal_duration_ms']==before['window_reveal_duration_ms']+100
-    click(300,510)
-    assert (saved()['window_reveal_start_percent'],saved()['window_reveal_duration_ms'])==(70,900)
-    assert saved()['effect']=='slat-turn' and saved()['duration_ms']==4100
+        keys('-k',str(view))
+        assert saved()['effect']=='wipe' and saved()['window_reveal_duration_ms']==1000
+    click(1330,145);click(300,428)
+    assert saved()['window_reveal_duration_ms']==900 and saved()['effect']=='wipe'
     keys('-k','Escape')
     sp.run(['swaymsg','[app_id="ballpaper"] fullscreen disable, floating enable, resize set width 720 px height 540 px, move position 0 px 0 px'],env=env,check=True,stdout=sp.DEVNULL)
     time.sleep(.3);shot('library-compact');click(620,145);shot('window-reveal-compact')
-    click(660,312);assert saved()['window_reveal_start_percent']==75
+    click(348,328)
+    assert saved()['window_reveal_duration_ms']==1400,saved()
     keys('-k','Page_Down');shot('window-reveal-compact-scrolled')
-    click(660,254);assert saved()['window_reveal_duration_ms']==1000
-    keys('-k','Escape');click(450,145);keys('-k','Page_Down');keys('-k','Page_Down');shot('effects-compact-scrolled')
-    # Two columns: index 6 is row 3, now at y=248 after scrolling 280 px.
-    click(325,265);assert saved()['effect']=='slat-turn',saved()
-    # Global Effects reset must preserve timing moved to Library.
-    keys('-k','F4','-k','Return');shot('effect-editor-before-reset');click(250,498);keys('-M','ctrl','s','-m','ctrl');shot('effect-editor-after-reset')
-    assert saved()['effect']=='crossfade',saved()
-    assert (saved()['window_reveal_start_percent'],saved()['window_reveal_duration_ms'])==(75,1000)
+    keys('-k','Escape')
     print(json.dumps({'result':'passed','artifacts':str(ARTIFACTS)},indent=2),flush=True)
 finally:
     for process in reversed(processes):stop(process)

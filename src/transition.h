@@ -10,6 +10,8 @@ public:
   std::string mode = "cover", previousMode = "cover";
   TransitionConfig config;
   float progress = 1;
+  bool transparentTarget = false; // Selection effects reveal the live scene through alpha.
+  bool selectionExpansion = false; // Studio geometry carries one image over the live scene.
   bool opaqueStage = false; // Flatten the effect over black before fading a desktop overlay.
   void draw(RenderBackend&, const CustomDrawContext&) const override;
 };

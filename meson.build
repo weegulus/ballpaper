@@ -40,12 +40,9 @@ studio_header = custom_target('studio-shaders', input: studio_sources, output: '
   command: [find_program('python3'), files('scripts/embed_shaders.py'), '@OUTPUT@', '@INPUT@'])
 community_sources = files(
   'data/transitions/community/arcane-anomaly.glsl',
-  'data/transitions/community/blood-sweep.glsl',
   'data/transitions/community/fractal-iris.glsl',
   'data/transitions/community/ghostly-tear.glsl',
   'data/transitions/community/rangoli-iris.glsl',
-  'data/transitions/community/vampire-blood-wash.glsl',
-  'data/transitions/community/vine-plait.glsl',
   'data/transitions/community/witching-hour.glsl',
   'data/transitions/community/workspace-burn.glsl',
   'data/transitions/community/workspace-crt-scanline.glsl',
@@ -53,17 +50,15 @@ community_sources = files(
   'data/transitions/community/workspace-glitch-phase.glsl',
   'data/transitions/community/workspace-iris.glsl',
   'data/transitions/community/workspace-melt.glsl',
-  'data/transitions/community/workspace-noctalia-wave.glsl',
   'data/transitions/community/workspace-sand-collapse.glsl',
   'data/transitions/community/workspace-shatter.glsl',
   'data/transitions/community/workspace-tile-gravity.glsl',
   'data/transitions/community/workspace-transation-vhs-ripple.glsl',
   'data/transitions/community/workspace-transporter.glsl',
-  'data/transitions/community/workspace-venetian-blinds.glsl',
-  'data/transitions/community/workspace-wipe.glsl')
+  'data/transitions/community/workspace-venetian-blinds.glsl')
 community_header = custom_target('community-shaders', input: community_sources, output: 'community_shaders.h',
   command: [find_program('python3'), files('scripts/embed_shaders.py'), '@OUTPUT@', '@INPUT@'])
-native = static_library('ballpaper-native', 'src/runtime.cpp', 'src/decoder.cpp', 'src/desktop_launcher.cpp', 'src/transition.cpp', 'src/custom_transition.cpp', 'src/studio_transition.cpp', studio_header, 'src/community_transition.cpp', community_header,
+native = static_library('ballpaper-native', 'src/runtime.cpp', 'src/decoder.cpp', 'src/desktop_launcher.cpp', 'src/transition.cpp', 'src/custom_transition.cpp', 'src/selection_effect.cpp', 'src/studio_transition.cpp', studio_header, 'src/community_transition.cpp', community_header,
   dependencies: [noctalia_ui_dep, dependency('libwebp'), common_dep])
 native_dep = declare_dependency(link_with: native,
   dependencies: [noctalia_ui_dep, dependency('libwebp'), common_dep])

@@ -19,7 +19,7 @@ env=dict(os.environ,XDG_RUNTIME_DIR=str(RUNTIME),XDG_STATE_HOME=str(ARTIFACTS/'s
 for key in ('WAYLAND_DISPLAY','DISPLAY','SWAYSOCK','NIRI_SOCKET','UMBRIEL_SOCKET','HYPRLAND_INSTANCE_SIGNATURE','DBUS_SESSION_BUS_ADDRESS'):env.pop(key,None)
 if 'BALLPAPER_TEST_BIN' in os.environ:env.pop('BALLPAPER_LIBRARY_ASSETS_DIR',None)
 settings=ARTIFACTS/'config/ballpaper/appearance.json';settings.parent.mkdir(parents=True)
-settings.write_text(json.dumps(dict(background_opacity=0,glass_buttons=True,frosting=50)))
+settings.write_text(json.dumps(dict(background_opacity=0,glass_buttons=True,frosting=50,sidebar_logo=0)))
 def sockets():return {p.name for p in RUNTIME.glob('wayland-*') if p.is_socket()}
 def key(*keys):sp.run(['wtype','-s','100',*keys,'-s','150'],env=env,check=True)
 def screen(name=None):
@@ -105,13 +105,31 @@ window-rule {
     assert badge,'App badge missing'
     ox=min(x for x,y in badge)-24;oy=min(y for x,y in badge)-26
     print('Window origin:',ox,oy,flush=True)
-    # Sample below the label in the Glass button; sidebar navigation is plain text.
-    inside=(ox+700,oy+300);outside=(ox+500,oy+250)
+    # Both the glass controls and the surrounding background should be frosted.
+    inside=(ox+700,oy+300);body=(ox+500,oy+250);outside=(20,900)
     on_inside=contrast(on,*inside)
+    driver=sp.Popen([str(BIN/'pointer-test-driver'),'HEADLESS-1'],env=env,stdin=sp.PIPE,stdout=sp.PIPE,text=True,start_new_session=True)
+    processes.append(driver)
+    assert driver.stdout.readline().strip()=='ready'
+    def click(x,y):
+        for command in (f'move {ox+x} {oy+y} {w} {h}','click'):
+            driver.stdin.write(command+'\n');driver.stdin.flush();assert driver.stdout.readline().strip()=='ok'
+        time.sleep(.2)
+    # Flat buttons do not switch off frosting on the window background.
+    key('g');flat=screen('flat-background-blurred')
+    assert contrast(flat,*body)<=contrast(on,*body)+3,'Flat buttons disabled background blur'
+    key('g')
+    click(75,269);on_cards=screen('schedule-blurred')
+    key('-k','F3')
     key(*sum((['-k','Down'] for _ in range(10)),[]));time.sleep(.2)
     off=screen('desktop-clear')
     assert contrast(off,*inside)>on_inside*1.5,(on_inside,contrast(off,*inside),'Desktop blur missing')
-    assert [pixel(on,x,outside[1]) for x in range(outside[0],outside[0]+70)]==[pixel(off,x,outside[1]) for x in range(outside[0],outside[0]+70)],'Blur leaked outside controls'
+    assert contrast(off,*body)>contrast(on,*body)*1.5,'Window background stayed sharp'
+    assert [pixel(on,x,outside[1]) for x in range(outside[0],outside[0]+70)]==[pixel(off,x,outside[1]) for x in range(outside[0],outside[0]+70)],'Blur leaked outside window'
+    click(75,269);off_cards=screen('schedule-clear')
+    for point in ((ox+650,oy+320),(ox+650,oy+390)):
+        assert contrast(off_cards,*point)>contrast(on_cards,*point)*1.5,'Schedule card stayed sharp'
+    key('-k','F3')
     assert any(pixel(on,x,y)==(243,240,232) for y in range(oy+28,oy+58) for x in range(ox+68,ox+180)), 'Text was blurred'
     # A capability change/config reload must not kill the client.
     if args.umbriel:
@@ -131,7 +149,7 @@ window-rule {
     key('-k','Escape','-k','Escape')
     wait_for(lambda:app.poll() is not None,'Client did not close')
     assert app.returncode==0
-    print(json.dumps({'result':'passed','artifacts':str(ARTIFACTS),'checks':['real desktop diffusion','rounded button regions','clear outside regions','crisp foreground','clear at zero frosting','clean shutdown']},indent=2))
+    print(json.dumps({'result':'passed','artifacts':str(ARTIFACTS),'checks':['real desktop diffusion across background and cards','blur independent of button finish','clear outside window','crisp foreground','clear at zero frosting','clean shutdown']},indent=2))
 finally:
     for proc in reversed(processes):stop(proc)
     for log in logs:log.close()

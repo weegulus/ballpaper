@@ -85,6 +85,8 @@ std::string_view placementHelp(int index, PlacementTool tool) {
   return {};
 }
 std::string_view settingHelp(std::string_view label) {
+  if(label=="Expansion")return "How the selected piece grows. Independent of the surrounding pieces' departure.";
+  if(label=="Expansion duration")return "Time for the selected piece to grow to the wallpaper plane.";
   if(label=="Band height")return "How much of the display the picker occupies vertically.";
   if(label=="Band position")return "Where the band sits in the space left above and below it.";
   if(label=="Card sizing")return "Keep proportions locked, or adjust width and height independently.";
@@ -114,9 +116,9 @@ std::string_view settingHelp(std::string_view label) {
   if(label=="Corner radius")return "Round the corners; zero keeps them square.";
   if(label=="Border width")return "Outline thickness in display pixels; zero hides the outline.";
   if(label=="Border colour")return "Colour of the outline around each wallpaper.";
-  if(label=="Departure effect")return "How the selected card opens into the desktop from the layer picker.";
-  if(label=="Departure duration")return "Time from choosing a card to its full-screen expansion.";
-  if(label=="Fullscreen hold")return "Pause on the expanded wallpaper before your windows return.";
+  if(label=="Departure effect")return "How the surrounding, unselected pieces leave. Runs alongside the selection expansion.";
+  if(label=="Departure duration")return "Runs alongside expansion. The fullscreen hold waits for both to finish.";
+  if(label=="Fullscreen hold")return "Starts after departure and expansion finish, before windows return.";
   return "Space between neighbouring wallpapers, in display pixels.";
 }
 namespace {

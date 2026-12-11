@@ -21,7 +21,9 @@ void validateLayerConfig(const LayerConfig& c) {
   range(c.radius, 0, 80, "corner_radius"); range(c.borderWidth, 0, 12, "border_width");
   for(std::size_t i=0;i<c.layouts.size();++i) {
     const auto& s=c.layouts[i];
-    if(std::ranges::find(departureEffects,s.departureEffect)==departureEffects.end())throw std::runtime_error("Unknown layer departure effect");
+    if(s.departureEffect!="default" && !supportsEffect(s.departureEffect,Departure) && s.departureEffect!="slide")throw std::runtime_error("Unknown layer departure effect");
+    if(s.expansionEffect!="default" && !supportsEffect(s.expansionEffect,Expansion))throw std::runtime_error("Effect cannot expand a selection");
+    range(s.expansionDuration,500,10000,"expansion duration");
     range(s.departureDuration,500,10000,"departure duration");range(s.fullscreenHold,0,3000,"fullscreen hold");
     range(s.height,10,100,"layout height");range(s.position,0,100,"layout position");
     range(s.cardWidth,10,90,"card width");range(s.cardHeight,10,i==7?250:100,"card height");
@@ -50,7 +52,7 @@ LayerConfig loadLayerConfig() {
   // until a departure duration is explicitly saved for this picker.
   int legacyGlobalDuration=300;
   try {legacyGlobalDuration=loadTransitionConfig().duration;}catch(const std::exception&){}
-  for(auto& style:c.layouts)style.departureDuration=std::max(style.departureDuration,legacyGlobalDuration);
+  for(auto& style:c.layouts)style.expansionDuration=style.departureDuration=std::max(style.departureDuration,legacyGlobalDuration);
   const auto path = layerConfigPath();
   if (!fs::exists(path)) return c;
   if (fs::file_size(path) > 65536) throw std::runtime_error("Layer settings file is too large");
@@ -85,6 +87,9 @@ LayerConfig loadLayerConfig() {
     const auto defaultDuration=defaultLayoutStyle(static_cast<GalleryView>(i)).departureDuration;
     s.departureDuration=j.value("departure_duration_ms",std::max(defaultDuration,j.value("transition",std::string("global"))=="global"?legacyGlobalDuration:j.value("transition_duration_ms",300)));
     s.fullscreenHold=j.value("fullscreen_hold_ms",s.fullscreenHold);
+    const auto oldExpansion=s.departureEffect=="slide"?std::string("slide-apart"):s.departureEffect;
+    s.expansionEffect=j.value("expansion_effect",oldExpansion=="default" || supportsEffect(oldExpansion,Expansion)?oldExpansion:std::string("unfold"));
+    s.expansionDuration=j.value("expansion_duration_ms",s.departureDuration);
   }
   validateLayerConfig(c); return c;
 }
@@ -104,7 +109,8 @@ void saveLayerConfig(const LayerConfig& c) {
       {"focus_x_percent",s.fanX},{"focus_y_percent",s.fanY},{"fan_spread_degrees",s.fanSpread},
       {"fan_rotation_degrees",s.fanRotation},
       {"fan_gap_px",s.fanGap},{"fan_opening_percent",s.fanOpening},{"fan_wallpaper_count",s.fanCount},
-      {"departure_effect",s.departureEffect},{"departure_duration_ms",s.departureDuration},{"fullscreen_hold_ms",s.fullscreenHold}};
+      {"departure_effect",s.departureEffect},{"departure_duration_ms",s.departureDuration},{"fullscreen_hold_ms",s.fullscreenHold},
+      {"expansion_effect",s.expansionEffect},{"expansion_duration_ms",s.expansionDuration}};
   }
   writeState(layerConfigPath(), {{"version", 1}, {"height_percent", c.height}, {"position_percent", c.position},
     {"gap", c.gap}, {"angle", c.angle}, {"corner_radius", c.radius}, {"border_width", c.borderWidth},

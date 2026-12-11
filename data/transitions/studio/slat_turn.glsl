@@ -46,6 +46,7 @@ void studio_main() {
     float nearest = WORLD_FAR;
     vec3 normal = vec3(0.0);
     vec3 color = SLAT_BACKGROUND;
+    float alpha = selection_expansion ? 0.0 : 1.0;
     bool edge = false;
     for (int idx = 0; idx < SLAT_COUNT; ++idx) {
         float slat = float(idx);
@@ -61,6 +62,11 @@ void studio_main() {
             nearest = body.w;
             normal = assembly * rotation * body.xyz;
             edge = true;
+            if (selection_expansion) {
+                vec2 hit = local_origin.xy + local_ray.xy * body.w;
+                vec2 at = vec2((slat + clamp(hit.x / slat_width, -0.5, 0.5) + 0.5) / float(SLAT_COUNT), 0.5 - hit.y / WORLD_HEIGHT);
+                alpha = ballpaper_old(at).a;
+            }
         }
         float side = local_ray.z < 0.0 ? 1.0 : -1.0;
         float face = world_plane(local_origin - vec3(0.0, 0.0, side * SLAT_FACE_OFFSET), local_ray, vec2(slat_width, WORLD_HEIGHT));
@@ -68,10 +74,13 @@ void studio_main() {
             nearest = face;
             vec2 hit = local_origin.xy + local_ray.xy * face;
             vec2 uv = vec2((slat + hit.x / slat_width + 0.5) / float(SLAT_COUNT), 0.5 - hit.y / WORLD_HEIGHT);
-            color = side > 0.0 ? ballpaper_old(uv).rgb : ballpaper_new(vec2(1.0 - uv.x, uv.y)).rgb;
+            vec4 face_color = side > 0.0 ? ballpaper_old(uv) : ballpaper_new(vec2(1.0 - uv.x, uv.y));
+            color = face_color.rgb;
+            alpha = selection_expansion ? face_color.a : 1.0;
             edge = false;
         }
     }
-    if (edge) color = world_material(normal, -ray, SLAT_EDGE, SLAT_FINISH);
-    frag = vec4(color, 1.0);
+    if (edge) color = world_material(normal, -ray, SLAT_EDGE, SLAT_FINISH) * alpha;
+    if (selection_expansion && nearest == WORLD_FAR) color = vec3(0.0);
+    frag = vec4(color, alpha);
 }

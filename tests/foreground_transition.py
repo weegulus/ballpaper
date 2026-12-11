@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pixel-test foreground effects, window reveal and input in isolated compositors."""
+"""Manual changes bypass swap effects and preserve application input in isolated compositors."""
 import argparse, json, os, subprocess as sp, time
 from pathlib import Path
 from integration import ARTIFACTS,RUNTIME,LIBRARY,BIN,ROOT,png,start,stop,wait_for,processes,logs
@@ -64,25 +64,12 @@ try:
     wait_for(lambda:near(pixel(frame(),220,250),(34,42,52)),'Effects library missing');time.sleep(1);keys('-k','Return','-k','F11')
     time.sleep(.5);shot('initial-editor')
     wait_for(lambda:near(pixel(frame()),green),'Opaque preview window missing');shot('window-before')
-    configure();apply(paths[2]);rows=sample(1.8)
-    (ARTIFACTS/'samples.json').write_text(json.dumps(rows))
-    assert any(c[0]>70 and c[1]<110 and c[2]>75 for _,c in rows),'Effect stayed behind the window'
-    assert any(near(c,blue) for _,c in rows),'Final wallpaper never fully shown'
-    assert any(110<c[1]<195 and 90<c[2]<190 for t,c in rows if t>.9),'Window reveal did not fade'
-    assert all(c[0]>=33 and c[1]>=93 and c[2]>=68 for t,c in rows if t>1.05),'Reveal darkened instead of blending'
-    assert near(rows[-1][1],green),('Window did not return',rows[-10:]);shot('window-returned')
-    # Earlier starts expose the green window while the red-to-blue effect is
-    # still running, and longer fades continue beyond its endpoint.
-    configure('instant');apply(paths[0]);time.sleep(.15)
-    configure(start=30,fade=1400);apply(paths[2]);rows=sample(2)
-    (ARTIFACTS/'early-reveal-samples.json').write_text(json.dumps(rows))
-    assert any(c[1]>110 for t,c in rows if .75<t<.95),'Reveal did not start before effect completion'
-    assert any(not near(c,green) for t,c in rows if 1.25<t<1.45),'Fade duration was ignored'
-    assert near(rows[-1][1],green),'Long reveal never completed'
-    # A reveal that finishes before the effect must not restart the effect on
-    # the background or leave a transparent layer ticking forever.
-    configure(start=0,fade=100);apply(paths[0]);rows=sample(1.4)
-    assert all(near(c,green) for t,c in rows if t>.3),'Early reveal reappeared'
+    for effect in ('crossfade','ghostly-tear','slat-turn'):
+        configure(effect,duration=1800);apply(paths[2]);rows=sample(.8)
+        assert all(near(c,green) for _,c in rows),(effect,'Manual change covered the window',rows)
+        assert ctl('status')['outputs'][0]['current']['path']==str(paths[2]),'Manual choice did not install'
+        apply(paths[0]);assert all(near(c,green) for _,c in sample(.3))
+    shot('window-unchanged')
     # Instant and restore must never briefly cover the existing window.
     configure('instant');apply(paths[0]);assert all(near(c,green) for _,c in sample(.4))
     configure();stop(daemon)

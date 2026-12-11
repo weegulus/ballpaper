@@ -30,7 +30,7 @@ the reference. No wallpapers from the demonstration are bundled.
 
 ## Community workspace transitions
 
-`data/transitions/community/` contains the 22 `animation.workspaces` shaders
+`data/transitions/community/` contains 17 retained `animation.workspaces` shaders
 from the local `~/dev/community-umbriel-shaders` checkout, revision
 `3ea82ac305f4b02d7a72ef6e67e6573d2ec91bcc`. The imported shaders are unchanged
 except for Sand Collapse, whose three horizontal release bands were replaced
@@ -45,10 +45,12 @@ incoming wallpaper textures, logical size, output scale, linear progress,
 effect-specific direction, stable seed and transition-relative clock. Scene
 samples outside the image return transparent, matching the workspace API.
 Transporter's navigation sign is reversed so its Up/Down controls describe the
-visible beam travel. Vine Plait uses its
-original palette-neutral colours. VHS Ripple originally filters a sliding
-workspace pair; Ballpaper supplies that moving image pair before applying the
-unmodified distortion. Exact endpoints and opacity are handled by Ballpaper.
+visible beam travel. VHS Ripple originally filters a sliding workspace pair;
+Ballpaper now supplies an in-place blend before applying the distortion.
+Selection transitions sample the selected image toward transparent instead of
+a second wallpaper. Exact endpoints, premultiplied alpha and opacity are handled
+by Ballpaper. The original full-screen Spinning slats shader is retained for
+wallpaper changes; its picker expansion uses Ballpaper's own strip geometry.
 Sources are embedded at build time. No Umbriel executable, compositor plugin,
 configuration or runtime library is required.
 

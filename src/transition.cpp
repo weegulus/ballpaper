@@ -18,7 +18,7 @@ public:
     shader.create(transitionVertex, (std::string(transitionFragment) + R"(
 void main() {
   float t = progress * progress * (3.0 - 2.0 * progress);
-  vec4 next = fitted(incoming, current_size, current_fit, uv);
+  vec4 next = incomingColor(uv);
   if (progress >= 1.0 || effect == 0) { gl_FragColor = transitionOutput(next); return; }
   vec4 old = fitted(outgoing, previous_size, previous_fit, uv);
   if (progress <= 0.0) { gl_FragColor = transitionOutput(old); return; }
@@ -27,7 +27,7 @@ void main() {
     vec2 at = uv - direction * t;
     if (min(at.x,at.y) >= 0.0 && max(at.x,at.y) <= 1.0)
       color = fitted(outgoing, previous_size, previous_fit, at);
-    else color = fitted(incoming, current_size, current_fit, uv + direction * (1.0 - t));
+    else color = incomingColor(uv + direction * (1.0 - t));
   } else if (effect == 3) {
     float axis = direction.x < 0.0 ? 1.0 - uv.x : direction.x > 0.0 ? uv.x : direction.y < 0.0 ? 1.0 - uv.y : uv.y;
     color = mix(old, next, 1.0 - smoothstep(t - 0.003, t + 0.003, axis));
@@ -59,6 +59,7 @@ void TransitionNode::draw(RenderBackend& backend, const CustomDrawContext& c) co
   glUniform1i(loc("current_fit"), fitNumber(mode)); glUniform1i(loc("previous_fit"), fitNumber(previousMode));
   glUniform1f(loc("progress"), previous.valid() ? progress : 1); glUniform1f(loc("opacity"), c.opacity);
   glUniform1i(loc("opaque_stage"), opaqueStage);
+  glUniform1i(loc("transparent_target"), transparentTarget);
   glUniform1i(loc("effect"), std::ranges::find(transitionEffects, config.effect) - transitionEffects.begin());
   const auto& d = config.direction;
   glUniform2f(loc("direction"), d == "left" ? -1 : d == "right" ? 1 : 0, d == "up" ? -1 : d == "down" ? 1 : 0);

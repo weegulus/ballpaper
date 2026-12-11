@@ -1,6 +1,7 @@
 #include "slices.h"
 #include "buckets.h"
 #include "slice_node.h"
+#include "selection_timing.h"
 #include "carousel.h"
 #include "gallery.h"
 #include "background.h"
@@ -28,6 +29,7 @@ public:
       : items(std::move(library)), target(std::move(output)), bucket(std::move(bucket)), config(std::move(config)), applyWallpaper(std::move(apply)),
         surface(runtime.connection, findOutput(), true) {
     gallery.layer = true;
+    gallery.allowOverflow = true;
     gallery.setView(static_cast<GalleryView>(std::ranges::find(galleryIds, this->config.view)-galleryIds.begin()));
     gallery.changed = [this] {
       if(galleryNode)galleryNode->markPaintDirty();
@@ -47,6 +49,9 @@ public:
       if (const auto* info = runtime.connection.findOutputByWl(output)) target = info->connectorName;
     });
     surface.setFrameTickCallback([this](float elapsed) { animate(elapsed); });
+    surface.setPrepareFrameCallback([this](bool,bool) {
+      if(!sliceView() && departure==Departure::Idle)updateGalleryInput();
+    });
     runtime.connection.setKeyboardEventCallback([this](const KeyboardEvent& event) { keyboard(event); });
     runtime.connection.setPointerEventCallback([this](const PointerEvent& event) { pointer(event); });
     if (!surface.initialize()) throw std::runtime_error("This compositor cannot create a wallpaper selection layer");
@@ -127,6 +132,8 @@ private:
   std::chrono::steady_clock::time_point departureStarted;
   float departureElapsed=0,departureDuration=2200,revealDuration=900;
   int fullscreenHold=300;
+  float expansionDuration=2200;
+  std::string expansionEffect;
   bool wallpaperInstalled=false;
 
   void restorePicker() {
@@ -153,11 +160,20 @@ private:
     const auto count = static_cast<long long>(order.size());
     return order[(index % count + count) % count];
   }
+  void updateGalleryInput() {
+    const auto [top,bottom]=gallery.verticalBounds();
+    const int start=std::max(0,static_cast<int>(std::floor(bandTop+top)));
+    const int end=std::min(static_cast<int>(surface.height()),static_cast<int>(std::ceil(bandTop+bottom)));
+    surface.setInputRegion({{0,start,static_cast<int>(surface.width()),std::max(0,end-start)}});
+  }
   void rebuild() {
     if(departure==Departure::Moving){restorePicker();return;}
     if(departure==Departure::Installing || departure==Departure::Revealing) {
       root.setSize(surface.width(),surface.height());
-      settledNode->setSize(surface.width(),surface.height());surface.requestRedraw();return;
+      if(settledNode)settledNode->setSize(surface.width(),surface.height());
+      // Releasing keyboard focus may produce another configure. Keep the live
+      // selection scene: unlike the legacy handoff it has no settledNode.
+      surface.requestRedraw();return;
     }
     if (order.empty()) { running = false; std::cerr << "ballpaper: No decodable wallpapers in this folder\n"; return; }
     root.setSize(surface.width(), surface.height());
@@ -172,6 +188,7 @@ private:
       gallery.setSize(surface.width(),bandHeight,config.angle,surface.effectiveBufferScale());
       if(!galleryNode){auto node=std::make_unique<GalleryNode>(gallery);galleryNode=node.get();root.addChild(std::move(node));}
       galleryNode->setPosition(0,bandTop);galleryNode->setSize(surface.width(),bandHeight);
+      updateGalleryInput();
       galleryNode->markPaintDirty();surface.requestRedraw();
       if(gallery.moving())surface.requestFrameTick();
       return;
@@ -262,30 +279,38 @@ private:
     }
     surface.requestRedraw();
   }
+  void paintDeparture(float elapsed) {
+    const float departureProgress=std::min(1.F,elapsed/departureDuration);
+    const float expansionProgress=std::min(1.F,elapsed/expansionDuration);
+    if(sliceView()) {
+      const auto expansion=departureMotion(expansionEffect,GalleryView::Slices);
+      for(auto& panel:panels) {
+        const bool chosen=panel->node==departingSlice;
+        GalleryCard source;source.index=panel->item;source.x=panel->center;source.y=bandTop+bandHeight/2;
+        source.width=panel->width+std::abs(slope)*bandHeight;source.height=bandHeight;
+        source.shape=1;source.slope=slope;source.sliceWidth=panel->width;source.radius=config.radius;
+        const auto card=chosen?departingCard(source,expansion,true,expansionProgress,surface.width(),surface.height()):
+          departingEffectCard(source,config.layouts[0].departureEffect,GalleryView::Slices,departureProgress,surface.width(),surface.height());
+        auto& node=*panel->node;
+        node.setPosition(card.x-card.width/2,card.y-card.height/2);node.setSize(card.width,card.height);
+        node.setRotation(card.rotation);node.setOpacity(card.alpha);node.yaw=card.yaw;node.depth=card.depth;
+        node.slope=card.slope;node.sliceWidth=card.sliceWidth;node.style.radius=card.radius;
+        node.style.borderWidth=config.borderWidth*(1-card.unfold);node.flatten=card.unfold;
+        node.expansionEffect=chosen?expansionEffect:"";node.expansionProgress=expansionProgress;
+        node.markPaintDirty();
+      }
+    } else gallery.setDepartureProgress(departureProgress,expansionProgress);
+  }
   void animate(float elapsed) {
     if(departure!=Departure::Idle) {
       if(departure==Departure::Moving) {
         // Surface deltas can include the time spent idle before the click.
         // Anchor this one-shot animation to activation, not the last picker frame.
         departureElapsed=std::chrono::duration<float,std::milli>(std::chrono::steady_clock::now()-departureStarted).count();
-        const float t=std::min(1.F,departureElapsed/departureDuration);
-        if(sliceView()) {
-          const auto effect=departureMotion(config.layouts[0].departureEffect,GalleryView::Slices);
-          for(auto& panel:panels) {
-            GalleryCard source;source.index=panel->item;source.x=panel->center;source.y=bandTop+bandHeight/2;
-            source.width=panel->width+std::abs(slope)*bandHeight;source.height=bandHeight;
-            source.shape=1;source.slope=slope;source.sliceWidth=panel->width;source.radius=config.radius;
-            const auto card=departingCard(source,effect,panel->node==departingSlice,t,surface.width(),surface.height());
-            auto& node=*panel->node;
-            node.setPosition(card.x-card.width/2,card.y-card.height/2);node.setSize(card.width,card.height);
-            node.setRotation(card.rotation);node.setOpacity(card.alpha);node.yaw=card.yaw;node.depth=card.depth;
-            node.slope=card.slope;node.sliceWidth=card.sliceWidth;node.style.radius=card.radius;
-            node.style.borderWidth=config.borderWidth*(1-card.unfold);node.flatten=card.unfold;node.markPaintDirty();
-          }
-        } else gallery.setDepartureProgress(t);
+        const float t=std::min(1.F,departureElapsed/SelectionTiming{departureDuration,expansionDuration,float(fullscreenHold),revealDuration}.movingDuration());
+        paintDeparture(departureElapsed);
         if(t>=1) {
-          // Keep a full-resolution foreground copy until the service confirms
-          // the identical image is committed underneath the windows.
+          // Keep the full selected image over the desktop while installing it.
           for(auto& panel:panels)panel->node->setVisible(false);
           if(galleryNode)galleryNode->setVisible(false);
           auto node=std::make_unique<TransitionNode>();settledNode=node.get();
@@ -303,7 +328,8 @@ private:
       } else if(departure==Departure::Revealing) {
         departureElapsed=std::chrono::duration<float,std::milli>(std::chrono::steady_clock::now()-departureStarted).count();
         const float t=std::min(1.F,departureElapsed/revealDuration);
-        root.setOpacity(1-t*t*(3-2*t));surface.requestRedraw();
+        root.setOpacity(1-t*t*(3-2*t));
+        surface.requestRedraw();
         if(t>=1)running=false;else surface.requestFrameTick();
       }
       return;
@@ -382,6 +408,8 @@ private:
     try {settings=loadTransitionConfig();}catch(const std::exception& e){std::cerr<<"ballpaper: "<<e.what()<<'\n';}
     const auto& style=config.layouts[static_cast<int>(gallery.view)];
     departureDuration=style.departureDuration;fullscreenHold=style.fullscreenHold;
+    expansionDuration=style.expansionDuration;
+    expansionEffect=style.expansionEffect=="default"?std::string(defaultMotion(gallery.view)):style.expansionEffect;
     revealDuration=settings.revealDuration;
     settings.effect="instant";
     departurePlayer.load(items[selected].path,"cover",settings,0,[this](bool success) {
@@ -406,9 +434,11 @@ private:
   void submitWallpaper(bool present) {
     const auto path=items[selected].path;
     const auto output=target;
-    worker = std::async(std::launch::async, [this, path, output, picker=config.view, present] {
+    // Install beneath the opaque fullscreen selection before revealing windows.
+    const int handoffDuration=0;
+    worker = std::async(std::launch::async, [this, path, output, picker=config.view, present, handoffDuration] {
       std::string error;
-      try { applyWallpaper(path, output, alive,picker,present); }
+      try { applyWallpaper(path, output, alive,picker,present,handoffDuration); }
       catch (const std::exception& e) { error = e.what(); }
       if (!alive) return;
       DeferredCall::callLater([this, error, present] {

@@ -41,6 +41,11 @@ void validateBuckets(const Json& c) {
     const auto& interval=b.at("interval_seconds");
     if(!interval.is_number_integer() || interval.get<long long>()<0 || interval.get<long long>()>31536000)
       throw std::runtime_error("Rotation must be off (0) or 1–31536000 seconds");
+    const auto maximum=b.value("interval_max_seconds",interval);
+    if(!maximum.is_number_integer() || maximum.get<long long>()<interval.get<long long>() || maximum.get<long long>()>31536000
+      || (interval==0 && maximum!=0))throw std::runtime_error("The maximum interval must be at least the minimum, up to 365 days");
+    if(b.contains("rotation_enabled") && (!b["rotation_enabled"].is_boolean() || (b["rotation_enabled"]==true && interval==0)))
+      throw std::runtime_error("Enabled rotation needs a nonzero interval");
     const auto view=b.value("picker_view",std::string("default"));
     if(view!="default" && std::ranges::find(galleryIds,view)==galleryIds.end())throw std::runtime_error("Unknown layer picker style");
     const auto order=b.at("order").get<std::string>();
@@ -122,7 +127,15 @@ Json changeBuckets(const Json& op) {
       c["buckets"].erase(id);if(c["active_bucket"]==id)c["active_bucket"]="all";
       std::vector<std::string> keys;for(const auto& [key,v]:c["workspaces"].items())if(v.value("bucket","")==id)keys.push_back(key);
       for(const auto& key:keys)c["workspaces"].erase(key);
-    } else if(action=="rotation") {b["interval_seconds"]=op.at("seconds");if(op.contains("order"))b["order"]=op.at("order");}
+    } else if(action=="rotation") {
+      if(op.contains("seconds")) {
+        b["interval_seconds"]=op.at("seconds");
+        b["interval_max_seconds"]=op.value("max_seconds",op.at("seconds"));
+        b["rotation_enabled"]=op.at("seconds")!=0;
+      }
+      if(op.contains("enabled"))b["rotation_enabled"]=op.at("enabled");
+      if(op.contains("order"))b["order"]=op.at("order");
+    }
     else if(action=="add" || action=="remove") {
       if(id=="all")throw std::runtime_error("All wallpapers automatically contains the library folder");
       for(const auto& value:op.at("paths")) {
@@ -139,6 +152,29 @@ Json changeBuckets(const Json& op) {
 std::string bucketPickerView(const Json& c,const std::string& id,const std::string& fallback) {
   const auto view=c.at("buckets").at(id).value("picker_view",std::string("default"));
   return view=="default"?fallback:view;
+}
+bool rotationEnabled(const Json& bucket) {
+  return bucket.at("interval_seconds").get<int>()>0 && bucket.value("rotation_enabled",true);
+}
+int rotationInterval(const Json& bucket,Json& timer,std::mt19937& random) {
+  if(!rotationEnabled(bucket))return 0;
+  const int minimum=bucket.at("interval_seconds"),maximum=bucket.value("interval_max_seconds",minimum);
+  if(minimum==maximum)return minimum;
+  if(timer.is_object() && timer.value("minimum",0)==minimum && timer.value("maximum",0)==maximum) {
+    const auto seconds=timer.value("seconds",Json{});
+    if(seconds.is_number_integer() && seconds>=minimum && seconds<=maximum)return seconds.get<int>();
+  }
+  const int seconds=std::uniform_int_distribution<int>(minimum,maximum)(random);
+  timer={{"minimum",minimum},{"maximum",maximum},{"seconds",seconds}};
+  return seconds;
+}
+std::string durationLabel(int seconds) {
+  if(!seconds)return "Off";
+  std::string result;
+  for(const auto& [unit,label]:std::array<std::pair<int,const char*>,4>{{{86400,"d"},{3600,"h"},{60,"min"},{1,"sec"}}}) {
+    if(seconds>=unit){if(!result.empty())result+=" ";result+=std::to_string(seconds/unit)+" "+label;seconds%=unit;}
+  }
+  return result;
 }
 std::vector<Item> bucketItems(const Json& c,const std::string& id,const fs::path& directory,const std::atomic_bool* alive) {
   const auto& b=c.at("buckets").at(id);std::vector<Item> items;

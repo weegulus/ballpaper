@@ -11,16 +11,6 @@
     ]
   },
   {
-    "id": "blood-sweep",
-    "name": "Blood Sweep",
-    "duration_ms": 700,
-    "author": "WinterMyst",
-    "license": "MIT",
-    "notice_files": [
-      "animation/blood-sweep/README.md"
-    ]
-  },
-  {
     "id": "fractal-iris",
     "name": "Fractal Iris",
     "duration_ms": 1100,
@@ -51,28 +41,6 @@
     "notice_files": [
       "LICENSES/Barrulus-MIT.txt",
       "animation/rangoli-iris/README.md"
-    ]
-  },
-  {
-    "id": "vampire-blood-wash",
-    "name": "Vampire Blood Wash",
-    "duration_ms": 1400,
-    "author": "Barrulus",
-    "license": "MIT",
-    "notice_files": [
-      "LICENSES/Barrulus-MIT.txt",
-      "animation/vampire-blood-wash/README.md"
-    ]
-  },
-  {
-    "id": "vine-plait",
-    "name": "Vine Plait",
-    "duration_ms": 2600,
-    "author": "Barrulus",
-    "license": "MIT",
-    "notice_files": [
-      "LICENSES/Barrulus-MIT.txt",
-      "animation/vine-plait/README.md"
     ]
   },
   {
@@ -155,17 +123,6 @@
     ]
   },
   {
-    "id": "workspace-noctalia-wave",
-    "name": "Noctalia Wave",
-    "duration_ms": 1400,
-    "author": "Barrulus",
-    "license": "MIT",
-    "notice_files": [
-      "LICENSES/Barrulus-MIT.txt",
-      "animation/workspace-noctalia-wave/README.md"
-    ]
-  },
-  {
     "id": "workspace-sand-collapse",
     "name": "Sand Collapse",
     "duration_ms": 1400,
@@ -229,18 +186,6 @@
     "notice_files": [
       "LICENSES/Barrulus-MIT.txt",
       "animation/workspace-venetian-blinds/README.md"
-    ]
-  },
-  {
-    "id": "workspace-wipe",
-    "name": "Wipe",
-    "duration_ms": 500,
-    "author": "Barrulus",
-    "license": "MIT",
-    "notice_files": [
-      "LICENSES/Barrulus-MIT.txt",
-      "LICENSES/Noctalia-MIT.txt",
-      "animation/workspace-wipe/README.md"
     ]
   }
 ]

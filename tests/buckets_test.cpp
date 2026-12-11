@@ -43,9 +43,37 @@ int main() {
     require(loadBuckets()["workspace_transition_ms"]==1250,"Workspace duration did not persist");
     changeBuckets({{"action","workspace-transition"},{"milliseconds",0}});
     require(loadBuckets()["workspace_transition_ms"]==0,"Instant workspace arrival rejected");
+    config=changeBuckets({{"action","rotation"},{"bucket",nature},{"seconds",900},{"max_seconds",5400}});
+    auto range=config["buckets"][nature];
+    require(rotationEnabled(range) && range["interval_max_seconds"]==5400,"Random interval did not persist");
+    std::mt19937 random(42);Json timer=Json::object();
+    const int delay=rotationInterval(range,timer,random);
+    require(delay>=900 && delay<=5400,"Random wait escaped its range");
+    const auto afterDraw=random;
+    for(int tick=0;tick<100;++tick)require(rotationInterval(range,timer,random)==delay,"Polling redrew the random wait");
+    require(random==afterDraw,"Polling consumed random state");
+    auto restoredTimer=Json::parse(timer.dump());std::mt19937 restarted(123);
+    require(rotationInterval(range,restoredTimer,restarted)==delay,"Restart lost the chosen wait");
+    std::set<int> waits;
+    for(int cycle=0;cycle<30;++cycle){Json fresh;waits.insert(rotationInterval(range,fresh,random));}
+    require(waits.size()>1,"Random cycles always chose the same wait");
+    range["interval_seconds"]=10;range["interval_max_seconds"]=20;
+    require(rotationInterval(range,timer,random)>=10 && timer["seconds"]<=20,"Range edit reused an obsolete draw");
+    config=changeBuckets({{"action","rotation"},{"bucket",nature},{"enabled",false}});
+    require(!rotationEnabled(config["buckets"][nature]) && config["buckets"][nature]["interval_seconds"]==900,"Disabling erased the interval");
+    config=changeBuckets({{"action","rotation"},{"bucket",nature},{"order","name"},{"enabled",true}});
+    require(rotationEnabled(config["buckets"][nature]) && config["buckets"][nature]["interval_max_seconds"]==5400,"Order or enable edit erased the range");
+    config=changeBuckets({{"action","rotation"},{"bucket",nature},{"seconds",60}});
+    require(config["buckets"][nature]["interval_max_seconds"]==60 && rotationInterval(config["buckets"][nature],timer,random)==60,"Legacy fixed interval did not replace a range");
+    require(durationLabel(5405)=="1 h 30 min 5 sec" && durationLabel(86400)=="1 d","Mixed duration label is misleading");
     const auto before=loadBuckets();
     for(const auto& op:{Json{{"action","rotation"},{"bucket",quiet},{"seconds",-1}},
       Json{{"action","rotation"},{"bucket",quiet},{"seconds",1},{"order","bad"}},
+      Json{{"action","rotation"},{"bucket",quiet},{"seconds",60},{"max_seconds",30}},
+      Json{{"action","rotation"},{"bucket",quiet},{"seconds",0},{"max_seconds",60}},
+      Json{{"action","rotation"},{"bucket",quiet},{"seconds",60},{"max_seconds",31536001}},
+      Json{{"action","rotation"},{"bucket",quiet},{"seconds",60},{"max_seconds",60.5}},
+      Json{{"action","rotation"},{"bucket",quiet},{"enabled","yes"}},
       Json{{"action","picker"},{"bucket",quiet},{"view","bad"}},
       Json{{"action","workspace-transition"},{"milliseconds",-1}},
       Json{{"action","workspace-transition"},{"milliseconds",5001}},

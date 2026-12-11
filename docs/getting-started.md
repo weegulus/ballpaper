@@ -86,7 +86,14 @@ shell was unavailable. **Built-in** restores Ballpaper's original colours.
 Theme-linked borders follow the saved source.
 
 **Effects** shows searchable preview cards. Hover to play a preview, select a card
-to edit it, or use **Remove** and **Add effects** to organise your library.
+to edit it, or use **Hide** and **Add effects** to organise your library.
+Role tags distinguish Departure, Expansion and Automatic swap.
+In a layer picker, choose departure and expansion independently and use
+**Preview mix** before saving. Both motions finish before the fullscreen hold
+and window reveal. The chosen wallpaper stays intact throughout. Wallpaper
+transitions are reserved for automated swaps; manual choices install directly.
+Configure them in **Schedule → Swap transition**. Each scheduled bucket supports
+a fixed interval or random range, entered as hours, minutes and seconds.
 **Import effect…** accepts custom JSON/GLSL files; see [custom effects](custom-effects.md).
 
 Previewing a transition does not apply a wallpaper. Palette generation previews colours;

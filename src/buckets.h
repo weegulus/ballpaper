@@ -20,6 +20,10 @@ std::string workspaceIdentity(const Json& workspace);
 std::string workspaceBindingKey(const Json& config, const Json& workspace);
 std::string effectiveBucket(const Json& config, const Json& workspace);
 std::string layerBucket(const Json& config, const std::string& output);
+bool rotationEnabled(const Json& bucket);
+// Draw once per cycle, retaining the draw in persisted context state.
+int rotationInterval(const Json& bucket, Json& timer, std::mt19937& random);
+std::string durationLabel(int seconds);
 // A separate sequence is kept for each workspace/output, even when buckets overlap.
 class RotationSequence {
 public:

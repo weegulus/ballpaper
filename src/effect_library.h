@@ -1,10 +1,13 @@
 #pragma once
 #include "model.h"
+#include "effect_catalog.h"
 namespace ballpaper {
 struct EffectDefinition {
   std::string id, name, description, shader;
   int duration = 300;
   bool enabled = true;
+  unsigned roles = Wallpaper;
+  bool supports(EffectRole role) const {return roles & role;}
   bool custom() const { return !shader.empty(); }
 };
 struct EffectLibrary {

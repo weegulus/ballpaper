@@ -60,12 +60,18 @@ int main() {
       auto& style=c.layouts[i];style.departureEffect=departureEffects[i+1];
       style.departureDuration=500+static_cast<int>(i)*300;style.fullscreenHold=static_cast<int>(i)*100;
     }
+    c.layouts[0].departureEffect="scatter";c.layouts[0].expansionEffect="unfold";
+    c.layouts[0].expansionDuration=1700;
     saveLayerConfig(c);const auto departures=loadLayerConfig();
     for(std::size_t i=0;i<c.layouts.size();++i)require(
       departures.layouts[i].departureEffect==c.layouts[i].departureEffect
       && departures.layouts[i].departureDuration==c.layouts[i].departureDuration
       && departures.layouts[i].fullscreenHold==c.layouts[i].fullscreenHold,"Departure settings did not round trip independently");
+    require(departures.layouts[0].expansionEffect=="unfold"
+      && departures.layouts[0].expansionDuration==1700,"Independent composition lost on save");
     auto old=Json::parse(std::ifstream(layerConfigPath()));
+    old["layouts"]["slices"]["selection_effect"]="ghostly-tear";
+    old["layouts"]["slices"]["selection_duration_ms"]=15000;
     for(const auto* view:{"depth","hand"})for(const auto* key:{"departure_effect","departure_duration_ms","fullscreen_hold_ms"})old["layouts"][view].erase(key);
     old["layouts"]["hand"]["transition"]="sunlit-arcade";old["layouts"]["hand"]["transition_duration_ms"]=3400;
     writeState(layerConfigPath().parent_path()/"transitions.json",{{"version",1},{"duration_ms",4500}});
@@ -74,12 +80,18 @@ int main() {
       && paced.layouts[1].departureEffect=="default" && paced.layouts[5].fullscreenHold==300,"Legacy departure pacing lost");
     saveLayerConfig(paced);
     const auto cleaned=Json::parse(std::ifstream(layerConfigPath()));
+    require(!cleaned["layouts"]["slices"].contains("selection_effect")
+      && !cleaned["layouts"]["slices"].contains("selection_duration_ms")
+      && paced.layouts[0].expansionEffect=="unfold" && paced.layouts[0].expansionDuration==1700,
+      "Obsolete selection transition survived or changed expansion");
     require(!cleaned["layouts"]["hand"].contains("transition")
       && !cleaned["layouts"]["hand"].contains("transition_duration_ms"),"Obsolete app overrides were saved again");
     require(paced.layouts[0].departureDuration==500 && paced.layouts[0].fullscreenHold==0,"Explicit duration was clamped to an old effect");
     fs::remove(layerConfigPath().parent_path()/"transitions.json");
     auto rejectDeparture=[&](const LayerConfig& value){bool rejected=false;try{saveLayerConfig(value);}catch(...){rejected=true;}require(rejected,"Invalid departure accepted");};
     auto invalid=c;invalid.layouts[0].departureEffect="unknown";rejectDeparture(invalid);
+    invalid=c;invalid.layouts[0].expansionEffect="ghostly-tear";rejectDeparture(invalid);
+    invalid=c;invalid.layouts[0].expansionDuration=10001;rejectDeparture(invalid);
     for(int duration:{0,499,10001}){invalid=c;invalid.layouts[0].departureDuration=duration;rejectDeparture(invalid);}
     for(int hold:{-1,3001}){invalid=c;invalid.layouts[0].fullscreenHold=hold;rejectDeparture(invalid);}
     saveLayerConfig(c);

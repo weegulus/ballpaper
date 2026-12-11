@@ -16,7 +16,7 @@ precision highp float;
 uniform sampler2D incoming, outgoing;
 uniform vec2 size, current_size, previous_size, pixel_scale, direction;
 uniform float progress, opacity;
-uniform bool opaque_stage;
+uniform bool opaque_stage, transparent_target;
 uniform int effect, current_fit, previous_fit;
 varying vec2 uv;
 vec4 transitionOutput(vec4 color) {
@@ -32,5 +32,9 @@ vec4 fitted(sampler2D image, vec2 image_size, int fit, vec2 at) {
   if (min(sample_uv.x, sample_uv.y) < 0.0 || max(sample_uv.x, sample_uv.y) > 1.0) return bg;
   vec4 color = texture2D(image, sample_uv);
   return vec4(mix(bg.rgb, color.rgb, color.a), 1.0);
-})";
+}
+vec4 incomingColor(vec2 at) {
+  return transparent_target ? vec4(0.0) : fitted(incoming, current_size, current_fit, at);
+}
+)";
 }

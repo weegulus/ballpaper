@@ -43,10 +43,11 @@ try:
     assert bucket('Nature')['picker_view']=='fan'
     click(350,210);wait_for(lambda:config()['buckets'][config()['active_bucket']]['name']=='Shared','Active bucket did not save')
     click(75,269);shot('schedule-wide')
-    # All, Nature, Shared: the third card's interval field.
-    click(800,614);keys('60','-k','Return')
-    wait_for(lambda:bucket('Shared')['interval_seconds']==3600,'Timer editor failed')
-    click(600,666);keys('-k','Down','-k','Return')
+    # All, Nature, Shared: scroll to the third card and edit its inline fields.
+    keys('-k','Page_Down','-k','Page_Down')
+    click(412,646);keys('1','-k','Tab','0','-k','Tab','0','-k','Return')
+    wait_for(lambda:bucket('Shared')['interval_seconds']==3600,'Inline timer fields failed')
+    click(600,690);keys('-k','Down','-k','Return')
     wait_for(lambda:bucket('Shared')['order']=='name','Order dropdown failed')
     shot('schedule-edited')
     click(75,233);time.sleep(.3);shot('workspaces-empty')

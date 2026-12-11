@@ -1,4 +1,6 @@
 #include "slice_node.h"
+#include "selection_effect.h"
+#include "gallery_layout.h"
 #include "colour_picker.h"
 #include "render/backend/render_backend.h"
 #include "render/core/shader_program.h"
@@ -14,24 +16,23 @@ public:
     if (shader.isValid()) return;
     shader.create(R"(
 precision highp float;
-attribute vec2 point;
+attribute vec3 point;
+attribute vec2 texcoord;
 uniform vec2 surface_size, size;
 uniform float yaw, depth;
 uniform mat3 transform;
 varying vec2 local;
 void main() {
-  local = point * size;
-  vec2 plane=local-size*.5;
-  float perspective=1.0+(depth-sin(yaw)*plane.x)/max(1200.0,size.x);
-  plane.x*=cos(yaw);
-  vec2 screen = (transform * vec3(plane/perspective+size*.5, 1.0)).xy / surface_size;
-  gl_Position = vec4(vec2(screen.x * 2.0 - 1.0, 1.0 - screen.y * 2.0)*perspective, 0.0, perspective);
+  local = texcoord * size;
+  vec2 screen = (transform * vec3(point.xy, 1.0)).xy / surface_size;
+  gl_Position = vec4(vec2(screen.x * 2.0 - 1.0, 1.0 - screen.y * 2.0)*point.z, 0.0, point.z);
 })", R"(
 precision highp float;
 uniform sampler2D image;
 uniform vec2 size, image_size;
 uniform float slice_width, slope, radius, border_width, aa, opacity, flatten;
 uniform vec4 border_color;
+uniform bool selection_effect;
 varying vec2 local;
 void main() {
   vec2 p = local - size * 0.5;
@@ -51,13 +52,19 @@ void main() {
   float border_alpha = border_color.a * edge;
   vec3 rgb = border_color.rgb * border_alpha + fill.rgb * fill.a * (1.0 - border_alpha);
   float alpha = border_alpha + fill.a * (1.0 - border_alpha);
-  gl_FragColor = vec4(rgb, mix(alpha,1.0,flatten)) * coverage * opacity;
+  gl_FragColor = (selection_effect ? fill : vec4(rgb, mix(alpha,1.0,flatten))) * coverage * opacity;
 })");
   }
 };
 }
 void SliceNode::draw(RenderBackend& backend, const CustomDrawContext& c) const {
   if (!texture.valid() || c.width <= 0 || c.height <= 0) return;
+  TextureHandle processed;
+  if(expansionEffect=="slat-turn") {
+    const auto slats=slatExpansionTexture(backend,processed.valid()?processed:texture,expansionProgress,c.width,c.height,c.pixelScaleX);
+    if(slats.valid())processed=slats;
+  }
+  const auto image=processed.valid()?processed:texture;
   auto& program = backend.extension<SliceProgram>(); program.initialize();
   const auto id = program.shader.id();
   auto location = [id](const char* name) { return glGetUniformLocation(id, name); };
@@ -65,20 +72,24 @@ void SliceNode::draw(RenderBackend& backend, const CustomDrawContext& c) const {
   glUseProgram(id);
   glUniform2f(location("surface_size"), c.surfaceWidth, c.surfaceHeight);
   glUniform2f(location("size"), c.width, c.height);
-  glUniform2f(location("image_size"), texture.width, texture.height);
+  glUniform2f(location("image_size"), image.width, image.height);
   glUniformMatrix3fv(location("transform"), 1, GL_FALSE, c.transform.m.data());
   glUniform1f(location("slice_width"), sliceWidth); glUniform1f(location("slope"), slope);
-  glUniform1f(location("flatten"), flatten);
+  glUniform1f(location("flatten"), flatten);glUniform1i(location("selection_effect"),processed.valid());
   glUniform1f(location("yaw"), yaw);glUniform1f(location("depth"), depth);
   glUniform1f(location("radius"), style.radius); glUniform1f(location("border_width"), style.borderWidth);
   glUniform1f(location("aa"), 1 / std::max(c.pixelScaleX, 0.1F)); glUniform1f(location("opacity"), c.opacity);
   const auto color = rgbHex(std::stoul(resolvedBorderColour(style.borderColor,style.borderThemeRole).substr(1), nullptr, 16));
   glUniform4f(location("border_color"), color.r, color.g, color.b, color.a);
-  glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, texture.id.value()); glUniform1i(location("image"), 0);
-  const GLfloat points[]{0,0, 1,0, 0,1, 0,1, 1,0, 1,1};
-  const auto attr = static_cast<GLuint>(glGetAttribLocation(id, "point"));
-  glBindBuffer(GL_ARRAY_BUFFER, 0);
-  glVertexAttribPointer(attr, 2, GL_FLOAT, GL_FALSE, 0, points); glEnableVertexAttribArray(attr);
-  glDrawArrays(GL_TRIANGLES, 0, 6); glDisableVertexAttribArray(attr);
+  glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, image.id.value()); glUniform1i(location("image"), 0);
+  GalleryCard card;card.x=c.width/2;card.y=c.height/2;card.width=c.width;card.height=c.height;card.yaw=yaw;card.depth=depth;
+  const auto vertices=cardMesh(card);
+  const auto attr=static_cast<GLuint>(glGetAttribLocation(id,"point")),uv=static_cast<GLuint>(glGetAttribLocation(id,"texcoord"));
+  glBindBuffer(GL_ARRAY_BUFFER,0);
+  glVertexAttribPointer(attr,3,GL_FLOAT,GL_FALSE,5*sizeof(float),vertices.data());
+  glVertexAttribPointer(uv,2,GL_FLOAT,GL_FALSE,5*sizeof(float),vertices.data()+3);
+  glEnableVertexAttribArray(attr);glEnableVertexAttribArray(uv);
+  glDrawArrays(GL_TRIANGLES,0,vertices.size()/5);
+  glDisableVertexAttribArray(attr);glDisableVertexAttribArray(uv);
 }
 }
