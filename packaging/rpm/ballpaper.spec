@@ -60,9 +60,6 @@ requires Hellwal. Noctalia palette following is optional.
 %{_bindir}/ballpaperd
 %{_bindir}/ballpaperctl
 %{_bindir}/ballpaper-helper
-%{_bindir}/papers
-%{_bindir}/papersd
-%{_bindir}/papersctl
 %{_datadir}/ballpaper/
 %{_datadir}/applications/ballpaper.desktop
 %{_datadir}/icons/hicolor/scalable/apps/ballpaper.svg

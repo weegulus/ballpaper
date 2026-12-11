@@ -24,7 +24,8 @@ nix develop path:.#ci --command bash scripts/ci/integration.sh
 ```
 
 The Nix derivation runs the Meson test suites. Flake checks also verify the
-installed command wrappers, compatibility aliases, helper and desktop entry.
+installed command wrappers, helper and desktop entry, and ensure the old
+`papers`, `papersd` and `papersctl` aliases are absent.
 The integration runner uses the installed package under a private headless Sway
 session, with synthetic media and isolated configuration. It checks image pixels,
 two outputs, rotation/scaling, video controls, restart recovery, palette export,

@@ -106,7 +106,9 @@ also selects the wallpaper. Still-image files remain unchanged. See
 
 ## Migrating from Papers
 
-The old commands `papers`, `papersd` and `papersctl` remain compatibility aliases.
+Update commands and keybindings from `papers`, `papersd` and `papersctl` to
+`ballpaper`, `ballpaperd` and `ballpaperctl`. The old command aliases are no longer
+installed to avoid conflicts with GNOME Papers.
 On first use, saved settings and state from the old `papers` directories are
 copied to `ballpaper`, preserving the originals and existing Ballpaper settings.
 Thumbnail caches regenerate. Update compositor rules to match app ID `ballpaper`.

@@ -13,8 +13,13 @@
     checks = each (pkgs: {
       package = self.packages.${pkgs.stdenv.hostPlatform.system}.default;
       installed = pkgs.runCommand "ballpaper-installed-check" {} ''
-        for command in ballpaper ballpaperd ballpaperctl papers papersd papersctl; do
+        for command in ballpaper ballpaperd ballpaperctl; do
           ${self.packages.${pkgs.stdenv.hostPlatform.system}.default}/bin/$command --help > /dev/null
+        done
+        # Legacy aliases collide with other applications, including GNOME Papers.
+        for command in papers papersd papersctl; do
+          test ! -e ${self.packages.${pkgs.stdenv.hostPlatform.system}.default}/bin/$command
+          test ! -L ${self.packages.${pkgs.stdenv.hostPlatform.system}.default}/bin/$command
         done
         test -x ${self.packages.${pkgs.stdenv.hostPlatform.system}.default}/bin/ballpaper-helper
         test -f ${self.packages.${pkgs.stdenv.hostPlatform.system}.default}/share/applications/ballpaper.desktop

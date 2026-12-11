@@ -68,9 +68,6 @@ executable('ballpaperd', ['src/daemon.cpp', 'src/background.cpp', 'src/video.cpp
   dependencies: native_dep, install: true)
 executable('ballpaperctl', 'src/control.cpp', dependencies: common_dep, install: true)
 executable('ballpaper-helper', 'src/helper.cpp', install: true)
-foreach alias : [['papers', 'ballpaper'], ['papersctl', 'ballpaperctl'], ['papersd', 'ballpaperd']]
-  install_symlink(alias[0], pointing_to: alias[1], install_dir: get_option('bindir'))
-endforeach
 test('model-and-ipc', executable('model-test', 'tests/model_test.cpp', dependencies: common_dep))
 test('raster-decoder', executable('decoder-test', 'tests/decoder_test.cpp', dependencies: native_dep))
 test('helpers-palettes-providers', executable('core-test', 'tests/core_test.cpp', dependencies: common_dep))

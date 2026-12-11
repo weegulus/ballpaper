@@ -28,7 +28,7 @@ for executable in ballpaper ballpaperd ballpaperctl ballpaper-helper; do
     printf '%s\n' "$libraries"
     if grep -F 'not found' <<< "$libraries"; then exit 1; fi
 done
-for executable in ballpaper ballpaperd ballpaperctl papers papersd papersctl; do "$executable" --help > /dev/null; done
+for executable in ballpaper ballpaperd ballpaperctl; do "$executable" --help > /dev/null; done
 test -s /usr/share/applications/ballpaper.desktop
 test -s /usr/share/ballpaper/assets/fonts/noctalia-tabler.ttf
 test -s /usr/share/ballpaper/transitions/studio/environment.rgba

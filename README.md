@@ -13,8 +13,10 @@ Repository: [weegulus/ballpaper](https://github.com/weegulus/ballpaper).
 Website and guides: [ballpaper.dev](https://ballpaper.dev).
 Start with [installation](docs/install.md) or [your first wallpaper](docs/getting-started.md).
 
-The app was previously called Papers. Installed `papers`, `papersctl` and
-`papersd` commands remain compatibility aliases. On first use, Ballpaper copies
+The app was previously called Papers. Update commands and keybindings from
+`papers`, `papersctl` and `papersd` to `ballpaper`, `ballpaperctl` and `ballpaperd`.
+The old command aliases are no longer installed to avoid conflicts with GNOME
+Papers. On first use, Ballpaper copies
 saved settings and wallpaper state from the old `papers` XDG directories into
 `ballpaper`, preserving the originals and any existing Ballpaper settings.
 Thumbnail caches regenerate as needed. Update compositor window/blur rules to
