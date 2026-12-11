@@ -89,7 +89,10 @@ picker roles through the shared library, checks persistence and captures the
 preview and compact layout. The handoff test verifies that the selected image
 stays visible through installation and reveal.
 
-`tests/foreground_transition.py` checks that manual choices bypass saved swap
+`tests/app_behavior.py` checks windowed startup, concurrent launches, activation
+of the existing window, settings forwarding, recovery after a crash, and visible
+Library transitions with an independent layer picker.
+`tests/foreground_transition.py` checks that command-line choices bypass saved swap
 effects and leave application windows visible. `tests/background_rotation.py`
 checks that automatic rotation still animates behind windows. `tests/transitions.py`
 exercises the effect catalogue through the rotation path and in-app previews.

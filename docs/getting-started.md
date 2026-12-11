@@ -27,7 +27,11 @@ The eight layouts are Slices, Depth, Wall, Hex, Sandy, Hand, Collection and Fan.
 Press **1–8** to select a layout or **G/Tab** to cycle. Your selected wallpaper,
 search and display target stay selected when you switch.
 
-**F11** toggles fullscreen. Start with `--windowed` for a regular window.
+The app starts in a regular window. **F11** toggles fullscreen;
+`--layer` opens the fullscreen wallpaper selector.
+Launching the app again activates its existing window; `--settings`, `--appearance`
+and `--effects` open the requested page there. The layer picker remains separate.
+Focus requests use Wayland activation and respect your compositor's focus policy.
 Closing the picker leaves the wallpaper daemon running.
 
 ## A quick desktop picker
@@ -91,7 +95,8 @@ Role tags distinguish Departure, Expansion and Automatic swap.
 In a layer picker, choose departure and expansion independently and use
 **Preview mix** before saving. Both motions finish before the fullscreen hold
 and window reveal. The chosen wallpaper stays intact throughout. Wallpaper
-transitions are reserved for automated swaps; manual choices install directly.
+transitions play behind windows for automated swaps, and above the app for
+Library and Wallhaven selections before revealing your windows again.
 Configure them in **Schedule → Swap transition**. Each scheduled bucket supports
 a fixed interval or random range, entered as hours, minutes and seconds.
 **Import effect…** accepts custom JSON/GLSL files; see [custom effects](custom-effects.md).

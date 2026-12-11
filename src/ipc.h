@@ -5,12 +5,12 @@
 #include <poll.h>
 
 namespace ballpaper {
-Json request(const Json& message);
+Json request(const Json& message, const fs::path& path = socketPath());
 // Stop only the current user's Ballpaper peer, retaining its saved state.
 void stopServiceForRestart();
 class Server {
 public:
-  explicit Server(std::function<Json(const Json&)> handler);
+  explicit Server(std::function<Json(const Json&)> handler, fs::path path = socketPath());
   ~Server();
   Server(const Server&) = delete;
   Server& operator=(const Server&) = delete;

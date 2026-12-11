@@ -50,9 +50,10 @@ holding. The service installs the same image beneath it before windows return.
 Legacy `selection_effect` and `selection_duration_ms` fields are ignored and
 omitted on the next save.
 
-Wallpaper transitions are used for automatic rotation, behind application
-windows. Manual Library, Wallhaven and command-line choices install directly;
-workspace arrivals retain their separate background fade. Configure the rotation
+Wallpaper transitions play behind application windows for automatic rotation.
+Library and Wallhaven selections play the saved transition above the app, then
+reveal your windows. Command-line choices install directly;
+workspace arrivals retain their separate background fade. Configure the saved
 effect through **Schedule → Swap transition**, with previews in **Effects**. **Window reveal → Fade duration**
 controls how the layer picker brings windows back after its fullscreen hold.
 Removed effects migrate to Crossfade; the former Workspace Wipe migrates to Wipe.

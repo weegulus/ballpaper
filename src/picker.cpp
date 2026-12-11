@@ -120,7 +120,7 @@ Json applyWallpaper(const std::string& path, const std::string& output, const st
 
 class Picker : public PollSource {
 public:
-  explicit Picker(fs::path directory, bool settings = false, bool appearanceSettings = false, bool effectSettings = false, std::string initialView = {}, bool windowed = false) : directory(std::move(directory)), window(runtime.connection) {
+  explicit Picker(fs::path directory, bool settings = false, bool appearanceSettings = false, bool effectSettings = false, std::string initialView = {}) : directory(std::move(directory)), window(runtime.connection), instance([this](const Json& message){return activate(message);}, socketPath().string()+".app") {
     try { bucketConfig=loadBuckets();selectedBucket=bucketConfig.at("active_bucket"); } catch(const std::exception& e){bucketStatus=e.what();}
     try { layerConfig = loadLayerConfig(); } catch (const std::exception& e) { settingsStatus = e.what(); }
     layerSettings = settings || appearanceSettings || effectSettings; appearanceTab = appearanceSettings; effectsTab = effectSettings;
@@ -172,6 +172,8 @@ public:
     runtime.connection.setOutputChangeCallback([this] { invalidate(); });
     if (!window.initialize(nullptr, {.width = 1160, .height = 760, .minWidth = 720, .minHeight = 540,
         .title = "Ballpaper", .appId = "ballpaper"})) throw std::runtime_error("Cannot create Ballpaper window");
+    if(const char* token=std::getenv("XDG_ACTIVATION_TOKEN");token && *token)
+      runtime.connection.activateSurface(window.wlSurface(),token);
     selectionPreview.changed=[this]{if(selectionPreviewNode)selectionPreviewNode->markPaintDirty();window.requestRedraw();};
     gallery.changed = [this] { if(galleryNode)galleryNode->markPaintDirty(); window.requestRedraw(); };
     try {
@@ -189,7 +191,6 @@ public:
       auto it=std::ranges::find(galleryIds,value);
       if(it!=galleryIds.end())gallery.setView(static_cast<GalleryView>(it-galleryIds.begin()));
     } catch(const std::exception& e) { std::cerr<<"ballpaper: "<<e.what()<<'\n'; }
-    if(!windowed && !layerSettings)window.toggleFullscreen();
     refreshAppColours();refreshBorderTheme();themeColourTimer.startRepeating(std::chrono::seconds(1),[this]{refreshAppColours();if(refreshBorderTheme()){if(galleryNode)galleryNode->markPaintDirty();invalidate();}});
     prepareEffectSamples(); rescan(); invalidate();
   }
@@ -210,24 +211,47 @@ public:
     window.setSceneRoot(nullptr); root.reset();
   }
   void run() { runtime.run([this] { return running; },this); }
-  int pollTimeoutMs() const override {return bucketsPage&&workspacePage?250:-1;}
+  int pollTimeoutMs() const override {return bucketsPage&&workspacePage?250:instance.timeout();}
   void dispatch(const std::vector<pollfd>& fds,std::size_t index) override {
     const auto rows=compositorWorkspaces.rows;const auto error=compositorWorkspaces.error;const bool connected=compositorWorkspaces.connected;
     compositorWorkspaces.dispatch(fds,index);
     if(bucketsPage&&workspacePage)compositorWorkspaces.tick();
     workspaceRows=compositorWorkspaces.rows;
     if(bucketsPage&&workspacePage && (rows!=workspaceRows || error!=compositorWorkspaces.error || connected!=compositorWorkspaces.connected))invalidate();
+    instance.dispatch(fds,instancePollIndex);
   }
 protected:
   void doAddPollFds(std::vector<pollfd>& fds) override {
     if(bucketsPage&&workspacePage)compositorWorkspaces.tick();
     compositorWorkspaces.addFds(fds);
+    instancePollIndex=fds.size();instance.addFds(fds);
   }
 private:
   Runtime runtime;
   Workspaces compositorWorkspaces;
   fs::path directory;
   ToplevelSurface window;
+  Server instance;
+  std::size_t instancePollIndex=0;
+  Json activate(const Json& message) {
+    if(message.value("command","")!="activate")return failure("Unknown app command");
+    const auto requestedView=message.value("view","");
+    const auto view=std::ranges::find(galleryIds,requestedView);
+    if(!requestedView.empty() && view==galleryIds.end())return failure("Unknown picker view");
+    const auto page=message.value("page","");
+    if(!page.empty() && page!="settings" && page!="appearance" && page!="effects")return failure("Unknown app page");
+    const auto folder=message.value("directory","");
+    if(!folder.empty()){directory=folder;localLibrary();}
+    if(!page.empty()) {
+      if(page=="effects")openEffects();else openLayerSettings();
+      appearanceTab=page=="appearance";
+      if(!requestedView.empty()){layerConfig.view=requestedView;selectorLibrary=false;}
+    } else if(!requestedView.empty()) {
+      localLibrary();setGalleryView(static_cast<GalleryView>(view-galleryIds.begin()));
+    }
+    runtime.connection.activateSurface(window.wlSurface(),message.value("activation_token",""));
+    invalidate();return {{"ok",true}};
+  }
   std::unique_ptr<RectNode> root;
   std::vector<Item> items;
   std::vector<std::size_t> filtered;
@@ -2710,17 +2734,18 @@ private:
 int main(int argc, char** argv) {
   try {
     ballpaper::fs::path directory;
-    bool layer = false, settings = false, appearanceSettings = false, effectSettings = false, windowed = false;
+    bool layer = false, settings = false, appearanceSettings = false, effectSettings = false;
     std::string view;
     std::string output;
     const std::string help = "Usage: ballpaper [--layer | --settings | --appearance | --effects] [--directory PATH] [--output NAME] [--view MODE] [--windowed]\n"
       "       --layer applies to all displays unless --output NAME is specified.\n"
+      "       The app starts windowed; --windowed remains accepted for compatibility.\n"
       "Layer mode: --view MODE or 1–8/G chooses layout; hover/arrows/wheel browse; Enter/click applies; Escape cancels; F2 selector settings; F3 appearance; F4 effects.\n"
       "Picker: 1–8/G switches Slices, Depth, Wall, Hex, Sandy, Hand, Collection, Fan; Space previews; F11 toggles fullscreen.\n"
       "Z/X browse left/right; Ctrl+L changes folder; Ctrl+F searches; F2 selector settings; F3 appearance; F4 effects.\n";
     for (int i = 1; i < argc; ++i) {
       const std::string option = argv[i];
-      if(option=="--windowed"){windowed=true;continue;}
+      if(option=="--windowed")continue; // Windowed is now the default.
       if(option=="--view" && i+1<argc){view=argv[++i];if(view=="grid")view="wall";if(std::ranges::find(ballpaper::galleryIds,view)==ballpaper::galleryIds.end())throw std::runtime_error("Unknown picker view: "+view);continue;}
       if (option == "--help") { std::cout << help; return 0; }
       if (option == "--layer") layer = true;
@@ -2751,11 +2776,36 @@ int main(int argc, char** argv) {
       throw std::runtime_error("Could not open settings: " + std::string(std::strerror(errno)));
     }
     if (!output.empty()) throw std::runtime_error("--output is used with --layer");
+    const auto appSocket=ballpaper::socketPath().string()+".app";
+    // Lock before initializing Wayland/renderer services so simultaneous launches
+    // cannot create duplicate windows. The server has a separate socket lock.
+    ballpaper::SessionLock instanceLock(appSocket+".launch.lock");
+    if(!instanceLock.acquired()) {
+      const char* token=std::getenv("XDG_ACTIVATION_TOKEN");
+      const ballpaper::Json message{{"command","activate"},{"directory",directory.string()},{"view",view},
+        {"page",effectSettings?"effects":appearanceSettings?"appearance":settings?"settings":""},
+        {"activation_token",token?token:""}};
+      const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(10);
+      do {
+        // The primary may still be replacing a stale socket after a crash.
+        // Never create a second window if the existing process cannot respond.
+        if(ballpaper::fs::exists(appSocket)) {
+          std::optional<ballpaper::Json> result;
+          try {result=ballpaper::request(message,appSocket);} catch(const std::exception&) {}
+          if(result) {
+            if(!result->value("ok",false))throw std::runtime_error(result->value("error","Could not activate Ballpaper"));
+            return 0;
+          }
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+      } while(std::chrono::steady_clock::now()<deadline);
+      throw std::runtime_error("The existing Ballpaper window is not responding");
+    }
     if (directory.empty()) {
       directory = ballpaper::defaultLibrary();
       try { const auto config = ballpaper::loadLayerConfig(); if (!config.directory.empty()) directory = config.directory; } catch (...) {}
       try {const auto config=ballpaper::loadBuckets();if(config.contains("directory"))directory=config["directory"].get<std::string>();}catch(...){}
     }
-    ballpaper::Picker picker(directory, settings, appearanceSettings, effectSettings, view, windowed); picker.run(); return 0;
+    ballpaper::Picker picker(directory, settings, appearanceSettings, effectSettings, view); picker.run(); return 0;
   } catch (const std::exception& e) { std::cerr << "ballpaper: " << e.what() << '\n'; return 1; }
 }

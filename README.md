@@ -84,8 +84,12 @@ across launches in `~/.cache/ballpaper/thumbnails`, invalidated when the source 
 changes, and pruned toward a 192 MiB disk budget. Original wallpapers are untouched.
 
 
-**F11** or the expand/restore button toggles fullscreen. `ballpaper --windowed`
-starts in a normal window; all layouts support the 720×540 minimum size.
+The app starts in a normal window. **F11** or the expand/restore button toggles
+fullscreen; all layouts support the 720×540 minimum size. `--windowed` remains
+accepted for existing launch commands. `--layer` opens the fullscreen selector.
+Launching Ballpaper again activates the existing app window. Settings, Effects,
+directory and view arguments are forwarded to that window; a plain launch keeps
+your current page. The layer picker can run alongside it.
 
 ### Wallpaper-only layer
 
@@ -553,9 +557,9 @@ Their saved timing is retained. All effects render within Ballpaper.
 **Reset** previews the original 300 ms crossfade. Previewing and saving never
 apply a wallpaper or start desktop rotation. The preview hold time is only for
 the app. Automatic rotation reads the saved effect, direction and duration
-without a daemon restart and animates behind open windows. Manual choices in
-Library, Wallhaven and `ballpaperctl apply` install directly without playing a
-swap effect.
+without a daemon restart and animates behind open windows. Library and Wallhaven
+selections play the saved transition above the app, then reveal your windows.
+`ballpaperctl apply` installs directly without playing a swap effect.
 
 In **Library / Wallhaven → Window reveal**, set **Fade duration** (100–5000 ms,
 default 900 ms) for the layer picker. The fade starts after departure, expansion,

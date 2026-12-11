@@ -144,10 +144,10 @@ void Background::presentTransition() {
   });
   if (!presentation->surface.initialize()) presentation.reset();
 }
-void Background::apply(const std::string& path, const std::string& fit, std::function<void(bool)> completion, const std::string&, WallpaperPresentation mode, int workspaceDuration) {
-  // Explicit choices already express the requested destination. Only automated
-  // swaps animate between wallpapers; picker layers own their expansion.
-  if(mode==WallpaperPresentation::Foreground)mode=WallpaperPresentation::Immediate;
+void Background::apply(const std::string& path, const std::string& fit, std::function<void(bool)> completion, const std::string& picker, WallpaperPresentation mode, int workspaceDuration) {
+  // Library/Wallhaven selections present the saved transition above the app.
+  // CLI applies stay quiet; layer pickers submit their own immediate/handoff mode.
+  if(mode==WallpaperPresentation::Foreground && picker.empty())mode=WallpaperPresentation::Immediate;
   handoffTimer.stop();handoffCompletion={};
   if(mode!=WallpaperPresentation::Foreground){++presentationSerial;presentation.reset();}
   TransitionConfig settings;

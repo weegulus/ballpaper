@@ -211,7 +211,7 @@ public:
 
   bool hasXdgActivation() const noexcept;
   std::string requestActivationToken(wl_surface* surface) const;
-  void activateSurface(wl_surface* surface);
+  void activateSurface(wl_surface* surface, const std::string& activationToken = {});
 
   wl_output* lastPointerOutput() const noexcept;
   wl_surface* lastPointerSurface() const noexcept;

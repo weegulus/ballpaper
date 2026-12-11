@@ -7,3 +7,4 @@ BALLPAPER_TEST_BIN=$(realpath "${1:-result/bin}")
 # Test the installed wrappers/assets; do not fall back to a developer's build/.
 unset BALLPAPER_LIBRARY_ASSETS_DIR
 python3 tests/integration.py
+python3 tests/app_behavior.py

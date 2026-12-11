@@ -224,8 +224,19 @@ def main():
     # Smoke the actual UI, input, resize, and independent picker/service lifetimes.
     subprocess.run(['swaymsg', 'focus output HEADLESS-1'], env=env, check=True, stdout=subprocess.DEVNULL)
     picker = start([str(BIN / 'ballpaper'), '--directory', str(LIBRARY)], env, 'picker')
-    wait_for(lambda: '"app_id": "ballpaper"' in subprocess.check_output(['swaymsg', '-t', 'get_tree'], env=env).decode(),
-             'Picker did not map a window')
+    def picker_window():
+        tree = json.loads(subprocess.check_output(['swaymsg', '-t', 'get_tree'], env=env))
+        def find(node):
+            if node.get('app_id') == 'ballpaper':
+                return node
+            for child in node.get('nodes', []) + node.get('floating_nodes', []):
+                if result := find(child):
+                    return result
+        return find(tree)
+    wait_for(lambda: picker_window() and not picker_window()['fullscreen_mode'],
+             'Picker did not start in a normal window')
+    subprocess.run(['wtype', '-s', '200', '-k', 'F11', '-s', '200'], env=env, check=True)
+    wait_for(lambda: picker_window()['fullscreen_mode'], 'F11 did not enter fullscreen')
     time.sleep(1)
     subprocess.run(['grim', '-o', 'HEADLESS-1', str(ARTIFACTS / 'picker-slices.png')], env=env, check=True)
     subprocess.run(['wl-copy'], input=b'Blue', env=env, check=True)
@@ -249,15 +260,6 @@ def main():
              'Colour editor did not save its edited role')
     # Give the compositor time to bind the new virtual keyboard before its first key.
     subprocess.run(['wtype', '-s', '200', '-k', 'F11', '-s', '200'], env=env, check=True)
-    def picker_window():
-        tree = json.loads(subprocess.check_output(['swaymsg', '-t', 'get_tree'], env=env))
-        def find(node):
-            if node.get('app_id') == 'ballpaper':
-                return node
-            for child in node.get('nodes', []) + node.get('floating_nodes', []):
-                if result := find(child):
-                    return result
-        return find(tree)
     wait_for(lambda: picker_window() and not picker_window()['fullscreen_mode'],
              'F11 did not leave fullscreen before resizing the colour editor')
     subprocess.run(['swaymsg', '[app_id="ballpaper"] floating enable, resize set width 720 px height 540 px'], env=env,

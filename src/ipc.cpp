@@ -21,8 +21,8 @@ sockaddr_un address(const fs::path& path) {
   return addr;
 }
 }
-Json request(const Json& message) {
-  const auto addr = address(socketPath());
+Json request(const Json& message, const fs::path& path) {
+  const auto addr = address(path);
   const int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
   if (fd < 0) throw std::runtime_error("Cannot create Ballpaper control socket");
   struct Close { int fd; ~Close() { close(fd); } } closer{fd};
@@ -71,7 +71,7 @@ void stopServiceForRestart() {
   pollfd process{pidFd,POLLIN,0};
   if(poll(&process,1,5000)<=0)throw std::runtime_error("The wallpaper service has not stopped yet. Try again.");
 }
-Server::Server(std::function<Json(const Json&)> callback) : path(socketPath()), handler(std::move(callback)) {
+Server::Server(std::function<Json(const Json&)> callback, fs::path socketName) : path(std::move(socketName)), handler(std::move(callback)) {
   const auto addr = address(path);
   lockFd = open((path.string() + ".lock").c_str(), O_CREAT | O_RDWR | O_CLOEXEC, 0600);
   if (lockFd < 0) throw std::runtime_error("Cannot create Ballpaper session lock");

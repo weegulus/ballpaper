@@ -48,7 +48,8 @@ try:
         def windows(node):
             yield node
             for child in node.get('nodes',[])+node.get('floating_nodes',[]):yield from windows(child)
-        assert any(w.get('app_id')=='ballpaper' and w.get('fullscreen_mode') for w in windows(tree)),'Main picker did not open fullscreen'
+        assert any(w.get('app_id')=='ballpaper' and not w.get('fullscreen_mode') for w in windows(tree)),'Main picker did not open windowed'
+    keys('-k','F11');time.sleep(.3)
     keys('-k','Right','-k','Right','-k','Right','-k','Right');time.sleep(.8)
     for i,view in enumerate(views):
         keys('-k',str(i+1));time.sleep(.35);shot(view)

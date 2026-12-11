@@ -75,7 +75,7 @@ example `pkill -x noctalia`), and stop any guest `swaybg` you started. Logging
 out and back in restores the account's normal startup. No host service should
 be stopped.
 
-Run `./run-ballpaper --directory "$PWD/library"` for the fullscreen main picker.
+Run `./run-ballpaper --directory "$PWD/library"` for the windowed main picker.
 Use the tabs or 1–7 to check Slices, Depth, Wall, Hex, Sandy, Hand and Collection.
 Switch views while a wallpaper is selected: selection, search and output target
 should survive. Hover/arrows browse without applying; click/Enter applies.
@@ -84,8 +84,8 @@ corners do not activate a card and overlapping cards pick the visible front card
 Space previews the whole image; Escape returns. Videos show a poster and badge
 until applied to the desktop. Reopen the picker and check the last view is restored.
 
-Check all seven views at the guest's normal 1280×720 size. Press F11 to leave
-fullscreen (or start with `--windowed`), then resize smaller and larger.
+Check all seven views at the guest's normal 1280×720 size. Press F11 to enter and
+leave fullscreen, then resize smaller and larger.
 Check the minimum 720×540 layout, text, clipped filenames,
 selection borders, scrolling, keyboard input and clipboard paste. Try images
 with spaces, non-Latin characters and long paths. There is no native folder
