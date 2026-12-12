@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Workspace routing is opt-in, reversible, persistent, and independent of rotation."""
+from settings_io import read_data, write_data
 import json
 import os
 import socket
@@ -22,11 +23,11 @@ for path, color in ((red, (220, 40, 30)), (blue, (30, 70, 220)), (green, (30, 21
     png(path, 96, 64, lambda x, y, c=color: c)
 selector = lambda name: json.dumps(['name', name], separators=(',', ':'))
 bindings = {selector('A'): {'path': str(red)}, selector('B'): {'path': str(blue)}}
-settings = prefs/'buckets.json'
+settings = prefs/'buckets.toml'
 # Existing saved bindings do not silently turn the feature on after upgrading.
-settings.write_text(json.dumps(dict(version=1, active_bucket='all', directory=str(LIBRARY),
-    buckets={'all': dict(name='All wallpapers', members=[], interval_seconds=0, order='name')}, workspaces=bindings)))
-(prefs/'transitions.json').write_text(json.dumps(dict(effect='instant')))
+write_data(settings, dict(version=1, active_bucket='all', directory=str(LIBRARY),
+    buckets={'all': dict(name='All wallpapers', members=[], interval_seconds=0, order='name')}, workspaces=bindings))
+write_data(prefs/'transitions.toml', dict(effect='instant'))
 active = 'A'
 clients = []
 server = socket.socket(socket.AF_UNIX)
@@ -54,7 +55,7 @@ def row(): return ctl('status')['outputs'][0]
 def current():
     state = row()
     return (state['current'] or {}).get('path') if state['pending'] is None else None
-def config(): return json.loads(settings.read_text())
+def config(): return read_data(settings)
 def shot(name): sp.run(['grim', str(ARTIFACTS/(name+'.png'))], env=env, check=True)
 try:
     conf = ARTIFACTS/'sway.conf'

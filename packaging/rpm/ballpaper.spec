@@ -30,6 +30,7 @@ BuildRequires:  pkgconfig(nlohmann_json)
 BuildRequires:  pkgconfig(tomlplusplus)
 BuildRequires:  pkgconfig(libwebp)
 BuildRequires:  pkgconfig(libcurl)
+BuildRequires:  pkgconfig(libsecret-1)
 BuildRequires:  stb-devel
 Recommends:     wl-clipboard
 Recommends:     xdg-utils

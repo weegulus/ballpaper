@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Pixel-test all layer departures over a real window in an isolated compositor."""
+from settings_io import read_data, write_data
 import json
 import os
 import subprocess as sp
@@ -17,12 +18,12 @@ if 'BALLPAPER_TEST_BIN' in os.environ:
     env.pop('BALLPAPER_LIBRARY_ASSETS_DIR', None)
 red, green, blue = (230, 40, 50), (40, 210, 70), (35, 95, 210)
 views = ['slices', 'depth', 'wall', 'hex', 'sandy', 'hand', 'collection', 'fan']
-settings = ARTIFACTS/'config/ballpaper/transitions.json'
+settings = ARTIFACTS/'config/ballpaper/transitions.toml'
 settings.parent.mkdir(parents=True)
 
 def configure(effect):
-    settings.write_text(json.dumps(dict(version=1, effect=effect, direction='left', duration_ms=300,
-        preview_interval_ms=30000, window_reveal_start_percent=0, window_reveal_duration_ms=700)))
+    write_data(settings, dict(version=1, effect=effect, direction='left', duration_ms=300,
+        preview_interval_ms=30000, window_reveal_start_percent=0, window_reveal_duration_ms=700))
 
 def ctl(*args):
     return json.loads(sp.check_output([str(BIN/'ballpaperctl'), *map(str, args)], env=env))
@@ -79,7 +80,7 @@ try:
                 if t >= at and phase not in saved:
                     (ARTIFACTS/f'{view}-{phase}.ppm').write_bytes(raw); saved.add(phase)
         results[view] = rows
-        (ARTIFACTS/'samples.json').write_text(json.dumps(results))
+        write_data(ARTIFACTS/'samples.json', results)
         assert any(b > .98 for t, b, g, r in rows), (view, 'Selection never filled the screen', rows)
         assert next(t for t, b, g, r in rows if b > .98) > duration-.3, (view, 'Departure rushed to fullscreen')
         assert all(abs(b-initial) < .02 for t, b, g, r in rows if t < .3), (view, 'Selection zoomed before separating')

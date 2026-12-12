@@ -144,7 +144,7 @@ void Background::presentTransition() {
   });
   if (!presentation->surface.initialize()) presentation.reset();
 }
-void Background::apply(const std::string& path, const std::string& fit, std::function<void(bool)> completion, const std::string& picker, WallpaperPresentation mode, int workspaceDuration) {
+void Background::apply(const std::string& path, const std::string& fit, std::function<void(bool)> completion, const std::string& picker, WallpaperPresentation mode, int workspaceDuration, const std::optional<TransitionConfig>& scheduled) {
   // Library/Wallhaven selections present the saved transition above the app.
   // CLI applies stay quiet; layer pickers submit their own immediate/handoff mode.
   if(mode==WallpaperPresentation::Foreground && picker.empty())mode=WallpaperPresentation::Immediate;
@@ -152,7 +152,7 @@ void Background::apply(const std::string& path, const std::string& fit, std::fun
   if(mode!=WallpaperPresentation::Foreground){++presentationSerial;presentation.reset();}
   TransitionConfig settings;
   try {
-    settings = loadTransitionConfig();
+    settings = mode==WallpaperPresentation::Background && scheduled ? *scheduled : loadTransitionConfig(mode==WallpaperPresentation::Foreground ? TransitionUse::Library : TransitionUse::Schedule);
 
   }
   catch (const std::exception& e) { std::cerr << "ballpaper: " << e.what() << "; using default transition\n"; }

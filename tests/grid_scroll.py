@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Check seven chrome-free layer layouts, input, saved settings and band transparency."""
+from settings_io import read_data, write_data
 import argparse,json,os,subprocess as sp,time
 from pathlib import Path
 from integration import ARTIFACTS,RUNTIME,LIBRARY,BIN,ROOT,png,start,stop,wait_for,processes,logs
@@ -10,7 +11,7 @@ env=dict(os.environ,XDG_RUNTIME_DIR=str(RUNTIME),XDG_STATE_HOME=str(ARTIFACTS/'s
 for k in ('WAYLAND_DISPLAY','DISPLAY','SWAYSOCK','NIRI_SOCKET','UMBRIEL_SOCKET','HYPRLAND_INSTANCE_SIGNATURE','DBUS_SESSION_BUS_ADDRESS'):env.pop(k,None)
 if 'BALLPAPER_TEST_BIN' in os.environ:env.pop('BALLPAPER_LIBRARY_ASSETS_DIR',None)
 views=['slices','depth','wall','hex','sandy','hand','collection']
-config=ARTIFACTS/'config/ballpaper/layer.json'
+config=ARTIFACTS/'config/ballpaper/layer.toml'
 def keys(*args):sp.run(['wtype','-s','100',*args,'-s','100'],env=env,check=True)
 def shot(name):sp.run(['grim','-o',output,str(ARTIFACTS/(name+'.png'))],env=env,check=True)
 def ctl(*cmd):return json.loads(sp.check_output([str(BIN/'ballpaperctl'),*map(str,cmd)],env=env))
@@ -26,7 +27,7 @@ try:
         data=b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('!IIBBBBB',2048,1152,8,2,0,0,0))+chunk(b'IDAT',zlib.compress(row*1152,1))+chunk(b'IEND',b'')
         (LIBRARY/f'{i:02d}-wallpaper.png').write_bytes(data)
     config.parent.mkdir(parents=True)
-    config.write_text(json.dumps(dict(version=1,view='wall',directory=str(args.library or LIBRARY))))
+    write_data(config, dict(version=1,view='wall',directory=str(args.library or LIBRARY)))
     conf=ARTIFACTS/'sway.conf';conf.write_text('output HEADLESS-1 mode 1440x1000\nseat seat0 fallback true\nfor_window [app_id="ballpaper"] border none\n')
     if args.umbriel:
         conf.write_text('[general]\nxwayland=false\nshow_cheatsheet=false\nautostart=[]\n[output.HEADLESS-1]\nmode="1440x1000"\n[animation]\nenabled=false\n')

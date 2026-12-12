@@ -1,3 +1,4 @@
+#include "settings.h"
 #include "appearance.h"
 #include "desktop_launcher.h"
 #include <cstdlib>
@@ -62,7 +63,7 @@ int main() {
       bool rejected = false; try { saveAppearance({75, true, frost}); } catch (...) { rejected = true; }
       require(rejected && loadAppearance().frosting == 100, "Invalid frosting replaced valid settings");
     }
-    std::ofstream(appearancePath()) << "{}";
+    writeSettings(appearancePath(),Json::object());
     require(loadAppearance() == Appearance{}, "Old settings must gain default frosting");
     require(loadAppearance().sidebarLogo == Appearance::defaultLogo, "Old settings must gain the default logo");
     for (int logo = 0; logo <= Appearance::logoCount; ++logo) {
@@ -77,21 +78,21 @@ int main() {
     try { saveAppearance(invalidLogo); } catch (...) { rejectedLogo = true; }
     require(rejectedLogo && loadAppearance().sidebarLogo == Appearance::logoCount,
       "Invalid sidebar logo replaced the saved choice");
-    std::ofstream(appearancePath()) << "{\"background_opacity\":\"50\"}";
+    writeSettings(appearancePath(),{{"background_opacity","50"}});
     bool rejected = false; try { loadAppearance(); } catch (...) { rejected = true; }
     require(rejected, "Wrong opacity type accepted");
     for(const auto* source:{"none","desktop","custom"}) {
-      writeState(appearancePath(),{{"background_opacity",80},{"glass_buttons",false},{"frosting",35},
+      writeSettings(appearancePath(),{{"background_opacity",80},{"glass_buttons",false},{"frosting",35},
         {"backdrop",source},{"backdrop_path","/custom image.png"},{"colour_source","noctalia"},{"wallpaper_backdrop",true}});
       const Appearance migrated{80,false,35,"noctalia"};
       require(loadAppearance()==migrated,"Removed backdrop settings changed retained appearance settings");
       saveAppearance(loadAppearance());
       require(loadAppearance()==migrated,"Migrated settings did not persist");
-      std::ifstream input(appearancePath());const auto saved=Json::parse(input);
+      const auto saved=readSettings(appearancePath());
       require(!saved.contains("backdrop") && !saved.contains("backdrop_path") && !saved.contains("wallpaper_backdrop"),
         "Save retained obsolete backdrop settings");
     }
-    std::ofstream(appearancePath()) << R"({"wallpaper_backdrop":true})";
+    writeSettings(appearancePath(),{{"wallpaper_backdrop",true}});
     require(loadAppearance()==Appearance{},"Legacy backdrop settings changed defaults");
     checkDesktopLauncher(path);
     std::cout << "Appearance persistence and opacity validation passed\n";

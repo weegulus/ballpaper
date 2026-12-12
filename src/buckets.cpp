@@ -1,7 +1,9 @@
+#include "settings.h"
 #include "buckets.h"
 #include "ipc.h"
 #include "layout_style.h"
 #include "process.h"
+#include "wallhaven_sync.h"
 #include <algorithm>
 #include <fstream>
 #include <set>
@@ -21,7 +23,7 @@ void label(const std::string& s) {
     throw std::runtime_error("Use a name of 1–128 characters without control characters");
 }
 }
-fs::path bucketsPath(){return configDirectory()/"buckets.json";}
+fs::path bucketsPath(){return settingsPath("buckets.toml");}
 Json defaultBuckets() {
   return {{"version",1},{"active_bucket","all"},{"buckets",{{"all",{{"name","All wallpapers"},
     {"members",Json::array()},{"interval_seconds",0},{"order","shuffle"}}}}},{"workspaces",Json::object()},{"workspace_wallpapers_enabled",false},{"same_wallpaper_on_outputs",false}};
@@ -62,6 +64,10 @@ void validateBuckets(const Json& c) {
       if(p.size()>4096 || !fs::path(p).is_absolute() || !members.insert(p).second)throw std::runtime_error("Bucket members must be absolute paths");
     }
     if(id=="all" && !b["members"].empty())throw std::runtime_error("All wallpapers uses the library folder");
+    if(b.contains("wallhaven")) {
+      if(!b["wallhaven"].is_array() || b["wallhaven"].size()>16 || (id=="all" && !b["wallhaven"].empty()))throw std::runtime_error("Use up to 16 Wallhaven sources in a named bucket");
+      std::set<std::string> sources;for(const auto& source:b["wallhaven"])if(!sources.insert(wallhavenSourceId(source)).second)throw std::runtime_error("Wallhaven source is already linked");
+    }
     if(b.contains("folders")) {
       if(!b["folders"].is_array() || b["folders"].size()>256)throw std::runtime_error("Too many bucket folders");
       std::set<std::string> folders;
@@ -91,13 +97,13 @@ void validateBuckets(const Json& c) {
 Json loadBuckets() {
   const auto path=bucketsPath();if(!fs::exists(path))return defaultBuckets();
   if(fs::file_size(path)>16*1024*1024)throw std::runtime_error("Bucket configuration is too large");
-  std::ifstream input(path);auto c=Json::parse(input);validateBuckets(c);return c;
+  auto c=readSettings(path);validateBuckets(c);return c;
 }
 Json editBuckets(const std::function<void(Json&)>& edit) {
   fs::create_directories(bucketsPath().parent_path());
   SessionLock lock(bucketsPath().string()+".lock");
   if(!lock.acquired())throw std::runtime_error("Buckets are being edited; try again");
-  auto c=loadBuckets();edit(c);validateBuckets(c);writeState(bucketsPath(),c);return c;
+  auto c=loadBuckets();edit(c);validateBuckets(c);writeSettings(bucketsPath(),c);return c;
 }
 std::string bucketId(const Json& c,const std::string& value) {
   if(c["buckets"].contains(value))return value;
@@ -150,6 +156,14 @@ Json changeBuckets(const Json& op) {
       }
       if(op.contains("enabled"))b["rotation_enabled"]=op.at("enabled");
       if(op.contains("order"))b["order"]=op.at("order");
+    }
+    else if(action=="link-wallhaven" || action=="unlink-wallhaven") {
+      if(id=="all")throw std::runtime_error("Create a bucket for linked Wallhaven sources");
+      if(!b.contains("wallhaven"))b["wallhaven"]=Json::array();
+      const auto source=op.at("source");const auto key=wallhavenSourceId(source);auto& sources=b["wallhaven"];
+      const auto it=std::find_if(sources.begin(),sources.end(),[&](const auto& s){return wallhavenSourceId(s)==key;});
+      if(action=="link-wallhaven"){if(it==sources.end())sources.push_back(source);}
+      else if(it!=sources.end())sources.erase(it);
     }
     else if(action=="add-folder" || action=="remove-folder") {
       if(id=="all")throw std::runtime_error("All wallpapers automatically contains the library folder");
@@ -218,6 +232,8 @@ std::vector<Item> bucketItems(const Json& c,const std::string& id,const fs::path
       for(auto& item:scanLibrary(folder.get<std::string>(),alive))
         if(seen.insert(item.path).second)items.push_back(std::move(item));
     }
+    for(const auto& source:b.value("wallhaven",Json::array()))for(auto& item:wallhavenSourceItems(source))
+      if(seen.insert(item.path).second)items.push_back(std::move(item));
   }
   const auto order=b.at("order").get<std::string>();
   std::map<std::string,fs::file_time_type> modified;

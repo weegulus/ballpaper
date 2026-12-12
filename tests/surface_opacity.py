@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Pixel-check shared surface opacity across pages in an isolated compositor."""
+from settings_io import read_data, write_data
 import json
 import os
 import subprocess as sp
@@ -14,7 +15,7 @@ env = dict(os.environ, XDG_RUNTIME_DIR=str(RUNTIME), XDG_CONFIG_HOME=str(ARTIFAC
 for key in ('WAYLAND_DISPLAY', 'DISPLAY', 'SWAYSOCK', 'NIRI_SOCKET', 'UMBRIEL_SOCKET',
             'HYPRLAND_INSTANCE_SIGNATURE', 'DBUS_SESSION_BUS_ADDRESS'):
     env.pop(key, None)
-settings = ARTIFACTS/'config/ballpaper/appearance.json'
+settings = ARTIFACTS/'config/ballpaper/appearance.toml'
 settings.parent.mkdir(parents=True)
 background = (40, 100, 180)
 container, elevated, hover = (32, 37, 44), (34, 42, 52), (52, 56, 62)
@@ -59,7 +60,7 @@ try:
 
     for glass in (True, False):
         for opacity in (0, 50, 100):
-            settings.write_text(json.dumps(dict(background_opacity=opacity, glass_buttons=glass, frosting=50)))
+            write_data(settings, dict(background_opacity=opacity, glass_buttons=glass, frosting=50))
             app = start([str(BIN/'ballpaper'), '--windowed', '--directory', str(LIBRARY)], env, f'app-{glass}-{opacity}')
             wait_for(lambda: matches([(780, 110, container)], opacity), 'Search field opacity incorrect')
             time.sleep(.3)

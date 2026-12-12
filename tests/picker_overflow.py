@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Curved desktop cards remain visible and clickable outside the placement band."""
+from settings_io import read_data, write_data
 import json
 import os
 import subprocess as sp
@@ -31,7 +32,7 @@ try:
     for i in range(24): png(LIBRARY/f'{i:02}.png', 320, 180, lambda x, y: gold)
     background = ARTIFACTS/'desktop.png'
     png(background, 96, 64, lambda x, y: (25, 50, 100))
-    (settings/'transitions.json').write_text(json.dumps(dict(version=1, effect='instant', window_reveal_duration_ms=100)))
+    write_data(settings/'transitions.toml', dict(version=1, effect='instant', window_reveal_duration_ms=100))
     conf = ARTIFACTS/'sway.conf'
     conf.write_text('output HEADLESS-1 mode 1280x800\nseat seat0 fallback true\nfocus_follows_mouse no\ndefault_border none\n')
     start(['sway', '-c', str(conf)], env, 'sway')
@@ -46,7 +47,7 @@ try:
         wait_for(lambda: ctl('status')['outputs'][0]['pending'] is None, 'Background not ready')
         style = dict(height_percent=45, position_percent=50, edge=edge, gap=44,
                      departure_duration_ms=600, expansion_duration_ms=600, fullscreen_hold_ms=100)
-        (settings/'layer.json').write_text(json.dumps(dict(version=1, view='hand', layouts=dict(hand=style))))
+        write_data(settings/'layer.toml', dict(version=1, view='hand', layouts=dict(hand=style)))
         app = start([str(BIN/'ballpaper'), '--layer', '--view', 'hand', '--directory', str(LIBRARY)], env, edge+'-picker')
         visible = wait_for(lambda: points(frame(), edge), 'Curved cards were clipped to the '+edge+' of the band')
         assert len(visible) > 100, 'Only shadows escaped the band'

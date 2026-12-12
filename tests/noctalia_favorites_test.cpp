@@ -1,3 +1,4 @@
+#include "settings.h"
 #include "noctalia_favorites.h"
 #include "theme_targets.h"
 #include <fstream>
@@ -23,7 +24,7 @@ int main() {
     require(custom && custom->palette=="a palette" && custom->mode.empty(),"Custom preset/symlink or absent mode failed");
     bool rejected=false;try{parse("[broken",path);}catch(...){rejected=true;}
     require(rejected,"Malformed IPC accepted");
-    writeState(themeSettingsPath(),{{"version",1},{"follow_wallpaper",true},{"targets",{"noctalia"}}});
+    writeSettings(themeSettingsPath(),{{"version",1},{"follow_wallpaper",true},{"targets",{"noctalia"}}});
     auto settings=loadThemeSettings();require(!settings.noctaliaSavedPalettes,"Old configuration opted in");
     settings.noctaliaSavedPalettes=true;saveThemeSettings(settings);require(loadThemeSettings()==settings,"Saved setting lost");
     std::cout<<"Noctalia favourite paths, presets and migration passed\n";

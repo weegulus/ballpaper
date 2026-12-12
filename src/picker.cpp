@@ -1,3 +1,4 @@
+#include "settings.h"
 #include "runtime.h"
 #include "ipc.h"
 #include "buckets.h"
@@ -10,6 +11,8 @@
 #include "colour_picker.h"
 #include "theme_targets.h"
 #include "online.h"
+#include "wallhaven_keyring.h"
+#include "wallhaven_sync.h"
 #include "slices.h"
 #include "slice_node.h"
 #include "selection_timing.h"
@@ -130,6 +133,8 @@ public:
     try{effectLibrary=loadEffectLibrary();}catch(const std::exception& e){effectsStatus=e.what();}
     try { appearance = savedAppearance = loadAppearance(); } catch (const std::exception& e) { appearanceStatus = e.what(); }
     try { transition = savedTransition = loadTransitionConfig(); } catch (const std::exception& e) { effectsStatus = e.what(); }
+    try { whSettings=loadWallhavenSettings();whFilters=whSettings.value("filters",defaultWallhavenSearch()); } catch(const std::exception& e){status=e.what();}
+    try { libraryTransition = loadTransitionConfig(TransitionUse::Library); } catch (const std::exception& e) { status = e.what(); }
     sampleA.changed = sampleB.changed = [this]{invalidate();};
     preview.changed = [this] {
       if (previewNode) preview.paint(*previewNode);
@@ -177,13 +182,13 @@ public:
     selectionPreview.changed=[this]{if(selectionPreviewNode)selectionPreviewNode->markPaintDirty();window.requestRedraw();};
     gallery.changed = [this] { if(galleryNode)galleryNode->markPaintDirty(); window.requestRedraw(); };
     try {
-      auto path=layerConfigPath().parent_path()/"picker.json";
+      auto path=settingsPath("picker.toml");
       auto value = initialView;
       if (value.empty()) {
         value="wall";
         if(fs::exists(path)) {
           if(fs::file_size(path)>65536)throw std::runtime_error("Picker settings file is too large");
-          std::ifstream input(path);const auto settings=Json::parse(input);
+          const auto settings=readSettings(path);
           if(settings.value("version",1)!=1)throw std::runtime_error("Unsupported picker settings version");
           value=settings.value("view","wall");
         }
@@ -191,7 +196,7 @@ public:
       auto it=std::ranges::find(galleryIds,value);
       if(it!=galleryIds.end())gallery.setView(static_cast<GalleryView>(it-galleryIds.begin()));
     } catch(const std::exception& e) { std::cerr<<"ballpaper: "<<e.what()<<'\n'; }
-    refreshAppColours();refreshBorderTheme();themeColourTimer.startRepeating(std::chrono::seconds(1),[this]{refreshAppColours();if(refreshBorderTheme()){if(galleryNode)galleryNode->markPaintDirty();invalidate();}});
+    refreshAppColours();refreshBorderTheme();themeColourTimer.startRepeating(std::chrono::seconds(1),[this]{refreshAppColours();if(bucketsPage && !workspacePage && !schedulePage)invalidate();if(refreshBorderTheme()){if(galleryNode)galleryNode->markPaintDirty();invalidate();}});
     prepareEffectSamples(); rescan(); invalidate();
   }
   ~Picker() {
@@ -315,6 +320,8 @@ private:
   bool connectingNoctalia=false;
   std::string noctaliaConnectionStatus;
   TransitionConfig transition, savedTransition;
+  TransitionConfig libraryTransition;
+  bool scheduleEffectSetOpen=false;
   Gallery gallery{runtime.textures};
   GalleryNode* galleryNode=nullptr;
   bool galleryRepeating=false;
@@ -339,6 +346,11 @@ private:
   std::string query, pathDraft, status = "Choose an image to make it yours.", output = "*", mode = "cover";
   bool editingPath = false, editingSearch = false, colors = false, remote = false, replaceInput = false;
   int remotePage = 1, remoteLastPage = 1;
+  Json whSettings=Json::object(),whFilters=defaultWallhavenSearch(),whCollections=Json::array(),whCollection=Json::object(),whDetails=Json::object();
+  Json whPendingSource=Json::object();std::optional<Item> whPendingItem,whDetailItem;
+  std::string whPage="discover",whEdit,whDraft,whUsername,whKey,whPublic,whSavedName,whCollectionUser,whBucketTarget;
+  int whTotal=0,whLimit=120;std::uint64_t whGeneration=0;
+
   Json palette = Json::object(), generated = Json::object();
   bool paletteDraft = false;
   std::string colorMode = "dark", scheme = "comfort", editingRole, hexDraft;
@@ -363,6 +375,8 @@ private:
   int volume = 50;
   float px = 0, py = 0;
   std::uint64_t scanGeneration = 0;
+
+  #include "picker_wallhaven.inc"
 
   void invalidate() { dirty = true; window.requestUpdate(); }
   void refreshAppColours() {
@@ -427,24 +441,29 @@ private:
     gallery.setItems(std::move(visible));gallery.select(selected,false);
   }
   void localLibrary() {
+    ++whGeneration;whEdit.clear();
     bucketsPage=false;
     layerSettings = editingBorder = false;
     remote = colors = about = false; query.clear(); editingSearch = false; rescan();
   }
   void searchRemote(int number = 1) {
-    bucketsPage=false;
-    if (busy) return;
-    layerSettings = editingBorder = false;
-    remote = true; colors = about = false; editingSearch = editingPath = false; ++scanGeneration; scanning = false;
-    const auto search = query; const auto library = directory;
-    work([this, search, number, library] {
-      auto results = searchWallhaven(search, number, library, &alive);
-      DeferredCall::callLater([this, results = std::move(results)] mutable {
-        if (!alive || !remote) return;
-        items = std::move(results.items); remotePage = results.page; remoteLastPage = results.lastPage;
-        selected = 0; filter(); invalidate();
+    if(busy)return;
+    bucketsPage=layerSettings=editingBorder=colors=about=editingSearch=editingPath=false;
+    remote=true;whPage="results";whEdit.clear();++scanGeneration;scanning=false;
+    if(whCollection.empty())whFilters["q"]=query;
+    if(number==1)whFilters["seed"]="";
+    const auto filters=whFilters,source=whCollection;const auto library=directory;const auto generation=++whGeneration;
+    try{whSettings["filters"]=filters;saveWallhavenSettings(whSettings);}catch(const std::exception& e){status=e.what();}
+    work([this,filters,source,library,number,generation]{
+      WallhavenClient client(wallhavenApiKey(&alive),&alive);
+      auto results=source.empty()?client.search(filters,number,library):client.collection(source,number,library);
+      DeferredCall::callLater([this,results=std::move(results),generation]() mutable {
+        if(!alive || !remote || generation!=whGeneration)return;
+        items=std::move(results.items);remotePage=results.page;remoteLastPage=results.lastPage;whTotal=results.total;
+        if(!results.seed.empty())whFilters["seed"]=results.seed;
+        selected=0;filter();invalidate();
       });
-      return std::string("Wallhaven · SFW results. Enter searches; applying downloads the original.");
+      return std::string("Choose a wallpaper, or open Details to explore tags and related images.");
     });
   }
   void select(std::size_t index) {
@@ -637,7 +656,7 @@ private:
     directory = path; editingPath = false; remote = false; query.clear(); rescan();
   }
   void paste() {
-    const auto field = !bucketEdit.empty() ? "bucket" : importingEffect ? "effect-import" : editingEffectSearch ? "effect-search" : editingBorder ? "border" : !editingRole.empty() ? "role" : editingPath ? "path" : "search";
+    const auto field = !whEdit.empty() ? "wallhaven" : !bucketEdit.empty() ? "bucket" : importingEffect ? "effect-import" : editingEffectSearch ? "effect-search" : editingBorder ? "border" : !editingRole.empty() ? "role" : editingPath ? "path" : "search";
     const auto role = editingRole;
     work([this, field = std::string(field), role] {
       const auto result = runTool({"wl-paste", "--no-newline", "--type", "text"}, std::chrono::seconds(3), &alive);
@@ -646,7 +665,8 @@ private:
       std::erase(value, '\n'); std::erase(value, '\r');
       DeferredCall::callLater([this, value, field, role] {
         if (!alive) return;
-        if(field=="bucket" && !bucketEdit.empty()){bucketInput()=value;replaceInput=false;}
+        if(field=="wallhaven" && !whEdit.empty()){whDraft=value;replaceInput=false;}
+        else if(field=="bucket" && !bucketEdit.empty()){bucketInput()=value;replaceInput=false;}
         else if(field=="effect-search" && editingEffectSearch){effectQuery=value;pageScroll=0;replaceInput=false;}
         else if(field=="effect-import" && importingEffect){importDraft=value;replaceInput=false;}
         else if (field == "border" && editingBorder) { hexDraft = value; borderRoleDraft.clear();if(validHex(hexDraft))borderHsv=hsvFromHex(hexDraft);replaceHex = false; }
@@ -776,6 +796,7 @@ private:
       }
       invalidate();return;
     }
+    if(!whEdit.empty()){wallhavenKeyboard(event);return;}
     if(bucketsPage && !bucketEdit.empty()) {
       auto& draft=bucketInput();
       if(event.sym==XKB_KEY_Escape){bucketEdit.clear();invalidate();return;}
@@ -821,6 +842,7 @@ private:
       else if(editingEffectSearch)editingEffectSearch=false;
       else if (viewMenu) viewMenu = false;
       else if (libraryReveal) libraryReveal = false;
+      else if(remote && !bucketsPage && !layerSettings && !colors && !about && whPage!="results"){openWallhaven("discover");return;}
       else if (galleryActive() && gallery.preview) gallery.preview=false;
       else if (importingEffect) {importingEffect=false;effectMenu=true;}
       else if(effectAssignment){effectAssignment.reset();effectRoleFilter=0;effectsTab=effectMenu=false;}
@@ -853,6 +875,10 @@ private:
     if (!galleryActive() && editingRole.empty()
         && (event.sym == XKB_KEY_Page_Down || event.sym == XKB_KEY_Page_Up)) {
       scrollBy((event.sym == XKB_KEY_Page_Down ? 1 : -1) * (scrollBottom - scrollTop) * .8F);
+      return;
+    }
+    if(remote && !galleryActive() && !bucketsPage && !layerSettings && !colors && !about) {
+      if(event.sym==XKB_KEY_Return && whPage=="discover")wallhavenDiscover("toplist");
       return;
     }
     if(bucketsPage) {
@@ -980,7 +1006,7 @@ private:
     }
     if (event.sym == XKB_KEY_Return) {
       if (editingPath) openFolder();
-      else if (editingSearch) { editingSearch = false; if (remote) searchRemote(); else invalidate(); }
+      else if (editingSearch) { editingSearch = false; if (remote) {whCollection=Json::object();searchRemote();} else invalidate(); }
       else if(selectionMode)markWallpaper();
       else apply();
       return;
@@ -1006,7 +1032,7 @@ private:
     if(!remote && event.sym==XKB_KEY_b){openBuckets();return;}
     if (event.sym == XKB_KEY_i) { openImageAdjustments(); return; }
     if (event.sym == XKB_KEY_c) { theme(); return; }
-    if (event.sym == XKB_KEY_w) { query.clear(); searchRemote(); return; }
+    if (event.sym == XKB_KEY_w) { openWallhaven("discover"); return; }
     if(selectionMode)return;
     if(event.sym==XKB_KEY_space){gallery.preview=!gallery.preview;invalidate();return;}
     if(event.sym>=XKB_KEY_1 && event.sym<=XKB_KEY_8){setGalleryView(static_cast<GalleryView>(event.sym-XKB_KEY_1));return;}
@@ -1026,6 +1052,7 @@ private:
     if(bucketsPage)return workspacePage?"workspaces":schedulePage?"schedule":"buckets";
     if(layerSettings && editingBorder)return "border-colour";
     if (layerSettings) return appearanceTab ? "appearance" : effectsTab ? (importingEffect ? "import" : effectMenu ? (addingEffects?"add-effects":"effect-list") : "effects") : selectorLibrary?"picker-library":selectorAdvanced?"selector-fine":"selector";
+    if (remote && !galleryActive() && !bucketsPage && !layerSettings && !colors && !about)return "wallhaven-"+whPage;
     if (galleryActive() && (libraryReveal)) return "library-reveal";
     if (colors && imageAdjustmentsPage) return "image-adjustments";
     if (colors) return themeTargetsPage ? "theme-targets" : "palette";
@@ -1371,7 +1398,7 @@ private:
       effectsTab=false;selectorLibrary=false;selectionPreviewPage=true;restartSelectionPreview();invalidate();return;
     }
     if(transition.effect!=id){transition.duration=effect->duration;transition.direction=std::string(defaultTransitionDirection(id));}
-    transition.effect=id;transition.shader=effect->shader;effectMenu=importingEffect=editingEffectSearch=false;
+    transition.effect=id;transition.selection="fixed";transition.shader=effect->shader;effectMenu=importingEffect=editingEffectSearch=false;
     changeEffectSettings(true);
     if(!preview.ready())resetPreview();
   }
@@ -1666,8 +1693,11 @@ private:
     bucketStatus.clear();invalidate();
   }
   void startAutomation() {
-    launch([this]{
-      std::string error;try{ensureDaemon(alive);if(!request({{"command","workspaces"}}).value("ok",false))throw std::runtime_error("Restart the older wallpaper service from Workspaces to apply assignments and timers.");}catch(const std::exception& e){error=e.what();}
+    const bool linked=std::ranges::any_of(bucketConfig["buckets"],[](const auto& b){return !b.value("wallhaven",Json::array()).empty();});
+    launch([this,linked]{
+      std::string error;try{ensureDaemon(alive);if(!request({{"command","workspaces"}}).value("ok",false))throw std::runtime_error("Restart the older wallpaper service from Workspaces to apply assignments and timers.");
+        if(linked && !request({{"command","wallhaven"}}).value("ok",false))throw std::runtime_error("Restart the older wallpaper service from Workspaces to refresh Wallhaven sources.");
+      }catch(const std::exception& e){error=e.what();}
       if(!alive)return;
       DeferredCall::callLater([this,error]{if(!alive)return;if(!error.empty())bucketStatus="Saved, but automation could not start: "+error;invalidate();});
     });
@@ -1696,7 +1726,8 @@ private:
       if(bucketOperation(op)) {
         bucketEdit.clear();if(field=="create") {
           selectedBucket=bucketId(bucketConfig,draft);
-          if(addingToBucket)addMarkedToBucket(selectedBucket);
+          if(!whPendingSource.empty() || whPendingItem)finishWallhavenBucket(selectedBucket);
+          else if(addingToBucket)addMarkedToBucket(selectedBucket);
         }
         if(field=="interval")startAutomation();
       }
@@ -1762,12 +1793,13 @@ private:
     text(*root,left,h-26,bucketStatus,12,muted,area);
   }
   void renderBucketMenu(float left,float area,float h) {
-    text(*root,left,130,addingToBucket?"Add "+std::to_string(marked.size())+" selected to…":workspaceTarget.empty()?"Choose a bucket":"Assign a bucket",20,ink,area);
-    auto ids=bucketIds();if(addingToBucket)std::erase(ids,"all");
+    text(*root,left,130,!whPendingSource.empty()?"Link Wallhaven source to…":whPendingItem?"Add Wallhaven wallpaper to…":addingToBucket?"Add "+std::to_string(marked.size())+" selected to…":workspaceTarget.empty()?"Choose a bucket":"Assign a bucket",20,ink,area);
+    auto ids=bucketIds();if(addingToBucket || !whPendingSource.empty() || whPendingItem)std::erase(ids,"all");
     beginScroll(174,h-76,184+ids.size()*52);
     for(std::size_t i=0;i<ids.size();++i) {
       const auto id=ids[i];
       iconButton(left,184+i*52,area,"folder",bucketConfig["buckets"][id]["name"],[this,id]{
+        if(!whPendingSource.empty() || whPendingItem){finishWallhavenBucket(id);return;}
         if(!workspaceTarget.empty()) {
           if(bucketOperation({{"action","assign"},{"workspace",workspaceTarget},{"bucket",id}}))startAutomation();
           workspaceTarget.clear();
@@ -1778,7 +1810,7 @@ private:
       },id==selectedBucket && workspaceTarget.empty());
     }
     endScroll();
-    iconButton(left,h-60,130,"arrow-left","Back",[this]{bucketMenu=false;addingToBucket=false;workspaceTarget.clear();invalidate();});
+    iconButton(left,h-60,130,"arrow-left","Back",[this]{bucketMenu=false;addingToBucket=false;workspaceTarget.clear();whPendingSource=Json::object();whPendingItem.reset();invalidate();});
     if(!workspacePage&&!schedulePage)iconButton(left+138,h-60,170,"plus","New bucket",[this]{beginBucketEdit("create");});
   }
   void renderWorkspaces(float left,float area,float h) {
@@ -1868,30 +1900,31 @@ private:
     endScroll();
     text(*root,left,h-38,"Assignments follow workspaces between displays, including unnamed workspaces.",12,muted,area);
   }
-  void renderScheduleTransition(float left,float area,float y) {
-    const auto& settings=savedTransition;
+  void renderScheduleTransition(float left,float area,float y,TransitionUse use=TransitionUse::Schedule) {
+    const bool library=use==TransitionUse::Library;
+    const auto& settings=library?libraryTransition:savedTransition;
     surface(*root,left,y,area,140,rgbHex(appColours.palette.container),12);
-    text(*root,left+16,y+16,"Swap transition",16,ink,area-148);
-    button(left+area-116,y+8,100,"Preview…",[this]{openEffects();effectRoleFilter=Wallpaper;invalidate();});
+    text(*root,left+16,y+16,library?"Library transition":"Swap transition",16,ink,area-148);
+    if(!library)button(left+area-116,y+8,100,"Preview…",[this]{openEffects();effectRoleFilter=Wallpaper;invalidate();});
     std::vector<std::string> ids,names;
-    for(const auto& effect:effectLibrary.effects)if(effect.supports(Wallpaper) && (effect.enabled || effect.id==settings.effect)) {
+    for(const auto& effect:effectLibrary.effects)if(effect.supports(Wallpaper) && (library || effect.enabled || effect.id==settings.effect)) {
       ids.push_back(effect.id);names.push_back(effect.name);
     }
     const auto found=std::ranges::find(ids,settings.effect);
-    dropdownButton(left+16,y+48,area-200,names,found==ids.end()?0:found-ids.begin(),[this,ids](int at){
+    dropdownButton(left+16,y+48,area-200,names,found==ids.end()?0:found-ids.begin(),[this,ids,use](int at){
       saveTransitionSettings([this,id=ids[at]](auto& c){
         if(c.effect!=id){c.duration=effectLibrary.find(id)->duration;c.direction=defaultTransitionDirection(id);}c.effect=id;
-      });
+      },use);
     });
     text(*root,left+16,y+108,"Duration",12,muted,72);
     text(*root,left+area-108,y+108,std::to_string(settings.duration)+" ms",12,ink,92);
-    slider(left+92,y+94,area-216,settings.duration,100,5000,100,[this](float v){saveTransitionSettings([v](auto& c){c.duration=v;});});
+    slider(left+92,y+94,area-216,settings.duration,100,5000,100,[this,use](float v){saveTransitionSettings([v](auto& c){c.duration=v;},use);});
     const auto motion=transitionMotion(settings.effect);
     if(motion==TransitionMotion::Cardinal || motion==TransitionMotion::Vertical) {
       const std::vector<std::string> directions=motion==TransitionMotion::Vertical?std::vector<std::string>{"up","down"}:std::vector<std::string>{"left","right","up","down"};
       std::vector<std::string> names;for(const auto& direction:directions)names.push_back("Direction: "+direction);
       const auto at=std::ranges::find(directions,settings.direction);
-      dropdownButton(left+area-176,y+48,160,names,at==directions.end()?0:at-directions.begin(),[this,directions](int at){saveTransitionSettings([direction=directions[at]](auto& c){c.direction=direction;});});
+      dropdownButton(left+area-176,y+48,160,names,at==directions.end()?0:at-directions.begin(),[this,directions,use](int at){saveTransitionSettings([direction=directions[at]](auto& c){c.direction=direction;},use);});
     } else text(*root,left+area-176,y+60,motion==TransitionMotion::Falling?"Falls down":"Fixed motion",12,muted,160);
   }
   void renderSchedule(float left,float area,float h) {
@@ -1914,10 +1947,39 @@ private:
       if(bucketEdit=="interval" && selectedBucket==id)return randomInterval;
       const auto& b=bucketConfig["buckets"][id];return b.value("interval_max_seconds",b["interval_seconds"].get<int>())>b["interval_seconds"].get<int>();
     };
-    float contentBottom=348;for(const auto& id:ids)contentBottom+=ranged(id)?200:160;
+    const bool fixed=savedTransition.selection=="fixed", custom=savedTransition.selection=="set";
+    std::vector<EffectDefinition> choices;
+    for(const auto& e:effectLibrary.effects)if(e.supports(Wallpaper) && e.id!="instant")choices.push_back(e);
+    const float bucketTop=fixed?412:custom?364+(scheduleEffectSetOpen?44*choices.size():0):320;
+    float contentBottom=bucketTop;for(const auto& id:ids)contentBottom+=ranged(id)?200:160;
     beginScroll(184,h-66,contentBottom);
-    renderScheduleTransition(left,area,192);
-    float y=348;
+    dropdownButton(left,192,area,{"Fixed effect","Random effect · all enabled","Random effect · my set"},fixed?0:custom?2:1,[this](int at){
+      saveTransitionSettings([this,at](auto& c){
+        c.selection=at==0?"fixed":at==1?"random":"set";
+        if(at==0 && !effectLibrary.find(c.effect)){c.effect="crossfade";c.duration=300;c.direction="left";}
+        if(at==2 && c.effects.empty())c.effects={c.effect=="instant"?"crossfade":c.effect};
+      });
+      scheduleEffectSetOpen=at==2;
+    });
+    if(fixed)renderScheduleTransition(left,area,256);
+    else {
+      text(*root,left,252,"A new effect each swap, using its default duration and direction.",12,muted,area);
+      if(custom) {
+        button(left,284,area,std::to_string(savedTransition.effects.size())+" selected · Choose effects…",[this]{scheduleEffectSetOpen=!scheduleEffectSetOpen;invalidate();},scheduleEffectSetOpen);
+        if(scheduleEffectSetOpen)for(std::size_t i=0;i<choices.size();++i) {
+          const auto& e=choices[i];const bool selected=std::ranges::find(savedTransition.effects,e.id)!=savedTransition.effects.end();
+          const float top=340+44*i;
+          if(top+38<scrollTop+pageScroll || top>scrollBottom+pageScroll)continue;
+          iconButton(left,top,area,selected?"checkbox":"square",e.name, [this,id=e.id,selected]{
+            saveTransitionSettings([id,selected](auto& c){
+              if(selected) {if(c.effects.size()==1)throw std::runtime_error("Keep at least one effect in the set");std::erase(c.effects,id);}
+              else c.effects.push_back(id);
+            });
+          },selected);
+        }
+      } else text(*root,left,282,"Uses enabled wallpaper effects from Effects; Instant is excluded.",12,muted,area);
+    }
+    float y=bucketTop;
     for(const auto& id:ids) {
       const auto& b=bucketConfig["buckets"][id];
       const int seconds=b["interval_seconds"],maximum=b.value("interval_max_seconds",seconds);
@@ -1969,11 +2031,12 @@ private:
     if(schedulePage){renderSchedule(left,area,h);return;}
     const auto& b=bucketConfig["buckets"][selectedBucket];const auto& members=b["members"];
     const auto folders=b.value("folders",Json::array());
+    const auto sources=b.value("wallhaven",Json::array());
     const auto ids=bucketIds();std::vector<std::string> names;for(const auto& id:ids)names.push_back(bucketConfig["buckets"][id]["name"]);
     dropdownButton(left,126,area-150,names,std::ranges::find(ids,selectedBucket)-ids.begin(),[this,ids](int at){selectedBucket=ids[at];pageScroll=0;invalidate();});
     iconButton(w-172,126,142,"plus","New bucket",[this]{beginBucketEdit("create");});
     const bool active=bucketConfig["active_bucket"]==selectedBucket;
-    beginScroll(182,h-76,selectedBucket=="all"?394:std::max(550.0,506.0+(folders.size()+members.size())*66));
+    beginScroll(182,h-76,selectedBucket=="all"?394:std::max(550.0,506.0+(folders.size()+members.size())*66+sources.size()*124));
     iconButton(left,190,area,active?"circle-check":"circle",active?"Active in Library and layer picker":"Use in Library and layer picker",[this]{bucketOperation({{"action","activate"},{"bucket",selectedBucket}});},active);
     text(*root,left,256,"Layer picker style",14,ink,area-238);
     std::vector<std::string> styles{"Use default"};for(const auto name:galleryNames)styles.emplace_back(name);
@@ -1993,11 +2056,11 @@ private:
         else addMarkedToBucket(selectedBucket);
       });
       iconButton(left,344,half,"folder-plus",choosingFiles?"Choosing…":"Add folders…",[this]{addBucketFolders();});
-      paragraph(left+half+8,350,"Includes subfolders; new wallpapers join automatically.",half,12,2);
-      text(*root,left,414,std::to_string(members.size())+" files · "+std::to_string(folders.size())+" folders",14,ink,area-246);
+      iconButton(left+half+8,344,half,"world","Link Wallhaven…",[this]{whBucketTarget=selectedBucket;openWallhaven("collections");});
+      text(*root,left,414,std::to_string(members.size())+" files · "+std::to_string(folders.size())+" folders · "+std::to_string(sources.size())+" sources",14,ink,area-246);
       iconButton(w-272,402,120,"pencil","Rename",[this]{beginBucketEdit("rename");});
       iconButton(w-144,402,114,"trash","Delete",[this]{bucketOperation({{"action","delete"},{"bucket",selectedBucket}});});
-      if(members.empty() && folders.empty())paragraph(left,470,"This bucket is empty. Add folders or files from your computer, or select wallpapers from your Library.",area,14,3);
+      if(members.empty() && folders.empty() && sources.empty())paragraph(left,470,"This bucket is empty. Add folders or files from your computer, or select wallpapers from your Library.",area,14,3);
       for(std::size_t i=0;i<folders.size()+members.size();++i) {
         const float y=466+i*66;if(y+60<scrollTop+pageScroll || y>scrollBottom+pageScroll)continue;
         const bool folder=i<folders.size();
@@ -2008,6 +2071,19 @@ private:
         text(*root,left+90,y+9,fs::path(path).filename().string(),13,ink,area-206);
         text(*root,left+90,y+30,folder?path:fs::path(path).parent_path().string(),10,muted,area-206);
         iconButton(w-150,y+10,114,"minus","Remove",[this,path,folder]{bucketOperation({{"action",folder?"remove-folder":"remove"},{"bucket",selectedBucket},{"paths",Json::array({path})}});});
+      }
+      for(std::size_t i=0;i<sources.size();++i) {
+        const auto source=sources[i];const float y=466+(folders.size()+members.size())*66+i*124;
+        if(y+118<scrollTop+pageScroll || y>scrollBottom+pageScroll)continue;
+        surface(*root,left,y,area,116,rgbHex(appColours.palette.container),8);
+        text(*root,left+12,y+10,"Wallhaven · "+source.value("label","Source"),14,ink,area-24);
+        std::string message="Waiting for first sync";
+        try {const auto state=wallhavenSourceStatus(source);const auto count=wallhavenSourceItems(source).size();
+          message=std::to_string(count)+" cached · "+(state.value("syncing",false)?"Syncing "+std::to_string(state.value("progress",0)):state.value("error","").empty()?"Refreshes hourly":state.value("error",""));
+        }catch(const std::exception& e){message=e.what();}
+        text(*root,left+12,y+36,message,11,muted,area-24);
+        iconButton(left+12,y+66,(area-32)/2,"refresh","Refresh",[this,source]{refreshWallhavenSource(source);startAutomation();bucketStatus="Refresh requested. Cached wallpapers remain available.";invalidate();});
+        iconButton(left+20+(area-32)/2,y+66,(area-32)/2,"minus","Unlink",[this,source]{bucketOperation({{"action","unlink-wallhaven"},{"bucket",selectedBucket},{"source",source}});});
       }
     }
     endScroll();text(*root,left,h-38,bucketStatus,12,muted,area);
@@ -2532,7 +2608,7 @@ private:
     button(w - 174, h - 60, 144, "Apply theme", [this] { themeTargetsPage = true; editingRole.clear(); invalidate(); }, true);
   }
 
-  bool galleryActive() const { return !bucketsPage && !layerSettings && !colors && !about; }
+  bool galleryActive() const { return !bucketsPage && !layerSettings && !colors && !about && (!remote || whPage=="results"); }
   LayoutStyle galleryStyle(GalleryView view) const {
     auto style=layerConfig.layouts[static_cast<int>(view)];
     if(view==GalleryView::Slices){style.borderColor=layerConfig.borderColor;style.borderThemeRole=layerConfig.borderThemeRole;style.borderWidth=layerConfig.borderWidth;}
@@ -2541,7 +2617,7 @@ private:
   void setGalleryView(GalleryView view) {
     layerSettings = colors = about = editingBorder = libraryReveal = false;
     gallery.preview = false; gallery.style=galleryStyle(view);gallery.setView(view); gallery.select(selected,false);
-    try { writeState(layerConfigPath().parent_path()/"picker.json", {{"version",1},{"view",galleryIds[static_cast<int>(view)]}}); }
+    try { writeSettings(settingsPath("picker.toml"), {{"version",1},{"view",galleryIds[static_cast<int>(view)]}}); }
     catch(const std::exception& e) { status=e.what(); }
     invalidate();
   }
@@ -2553,29 +2629,34 @@ private:
     else next=gallery.navigationTarget(step);
     select(next);
   }
-  void saveTransitionSettings(std::function<void(TransitionConfig&)> change) {
+  void saveTransitionSettings(std::function<void(TransitionConfig&)> change,TransitionUse use=TransitionUse::Schedule) {
     try {
-      auto settings=loadTransitionConfig();
+      auto settings=loadTransitionConfig(use);
       change(settings);
       settings=resolveTransitionConfig(settings);
-      saveTransitionConfig(settings);
-      transition=savedTransition=settings;
+      saveTransitionConfig(settings,use);
+      if(use==TransitionUse::Library)libraryTransition=settings;else transition=savedTransition=settings;
       status=bucketStatus="Changes saved.";
     } catch(const std::exception& e) { status=bucketStatus=e.what(); }
     invalidate();
   }
   void renderLibraryReveal(float left,float area,float w,float h) {
-    const auto& settings=savedTransition;
+    const auto& settings=libraryTransition;
     surface(*root,left,218,area,h-370,rgbHex(appColours.palette.container),10);
-    beginScroll(224,h-152,470);
-    text(*root,left+12,230,"Picker window reveal",17,ink,area-24);
-    text(*root,left+12,260,"Saved immediately",11,muted,area-24);
-    text(*root,left+12,294,"Fade duration",13,ink,area-150);
-    text(*root,w-150,294,std::to_string(settings.revealDuration)+" ms",13,ink,108);
-    slider(left+12,314,area-24,settings.revealDuration,100,5000,100,[this](float v){saveTransitionSettings([v](auto& c){c.revealDuration=v;});});
-    text(*root,left+12,340,"Layer pickers use this fade after expansion and fullscreen hold.",12,muted,area-24);
-    text(*root,left+12,368,"The selected wallpaper stays installed beneath returning windows.",12,muted,area-24);
-    button(left+12,410,190,"Reset window timing",[this]{saveTransitionSettings([](auto& c){c.revealStart=TransitionConfig{}.revealStart;c.revealDuration=TransitionConfig{}.revealDuration;});});
+    beginScroll(224,h-152,700);
+    renderScheduleTransition(left,area,230,TransitionUse::Library);
+    paragraph(left+12,382,"Saved immediately for Library and Wallhaven. Scheduled transitions are separate.",area-24,12,2);
+    text(*root,left+12,436,"Window reveal starts",13,ink,area-150);
+    text(*root,w-150,436,std::to_string(settings.revealStart)+"%",13,ink,108);
+    slider(left+12,456,area-24,settings.revealStart,0,100,5,[this](float v){saveTransitionSettings([v](auto& c){c.revealStart=v;},TransitionUse::Library);});
+    text(*root,left+12,490,"Window fade duration",13,ink,area-150);
+    text(*root,w-150,490,std::to_string(settings.revealDuration)+" ms",13,ink,108);
+    slider(left+12,510,area-24,settings.revealDuration,100,5000,100,[this](float v){saveTransitionSettings([v](auto& c){c.revealDuration=v;},TransitionUse::Library);});
+    button(left+12,552,190,"Reset window timing",[this]{saveTransitionSettings([](auto& c){c.revealStart=TransitionConfig{}.revealStart;c.revealDuration=TransitionConfig{}.revealDuration;},TransitionUse::Library);});
+    text(*root,left+12,612,"Layer picker fade",13,ink,area-150);
+    text(*root,w-150,612,std::to_string(savedTransition.revealDuration)+" ms",13,ink,108);
+    slider(left+12,632,area-24,savedTransition.revealDuration,100,5000,100,[this](float v){saveTransitionSettings([v](auto& c){c.revealDuration=v;});});
+    paragraph(left+12,660,"For --layer, after departure, expansion and fullscreen hold.",area-24,12,2);
     endScroll();
   }
   void renderGallery(float w,float h) {
@@ -2590,15 +2671,17 @@ private:
       text(*root,left,h*.45F,scanning?"Reading your collection…":"Choose your next wallpaper",23,ink,area);
       text(*root,left,h*.45F+40,remote?"Search Wallhaven above and press Enter.":"Choose a folder with images or videos to get started.",13,muted,area);
     }
-    text(*root,left,59,editingPath?"Open saves this folder as the default for the app and layer picker.":remote?"SFW search · Downloads are saved to your library":selectionMode?"Selecting from All wallpapers":"Bucket: "+bucketConfig["buckets"][bucketConfig["active_bucket"].get<std::string>()]["name"].get<std::string>()+" · "+directory.string(),10,muted,area);
-    const float searchWidth = area - (remote && !editingPath ? 94 : 190);
+    text(*root,left,59,editingPath?"Open saves this folder as the default for the app and layer picker.":remote?(whCollection.empty()?"Wallhaven · "+std::to_string(whTotal)+" results":whCollection.value("label","Collection")):selectionMode?"Selecting from All wallpapers":"Bucket: "+bucketConfig["buckets"][bucketConfig["active_bucket"].get<std::string>()]["name"].get<std::string>()+" · "+directory.string(),10,muted,area);
+    const float searchWidth = area - (remote && !editingPath ? 290 : 190);
     surface(*root,left,80,searchWidth,36,rgbHex(appColours.palette.container),10);
     text(*root,left+12,89,editingPath?pathDraft+"│":editingSearch?query+"│":query.empty()?(remote?"Search Wallhaven…":"Search wallpapers…"):query,13,editingSearch||editingPath?ink:muted,searchWidth-24,editingPath||editingSearch?TextEllipsize::Start:TextEllipsize::End);
     hit(left,80,searchWidth,36,[this]{if(!editingPath)editingSearch=true;invalidate();});
+    if(remote && !editingPath){button(w-312,80,88,"Browse",[this]{openWallhaven("search");});button(w-216,80,92,"Details",[this]{openWallhavenDetails();});}
     if (!remote || editingPath) button(w-212,80,88,editingPath?"Cancel":"Folder…",[this]{if(editingPath){editingPath=false;invalidate();}else chooseFolder();});
-    button(w-116,80,86,editingPath?"Open":remote?"Search":"Refresh",[this]{if(editingPath)openFolder();else if(remote)searchRemote();else rescan();});
-    button(left,126,area-164,"View: "+std::string(galleryNames[static_cast<int>(gallery.view)])+" ▾",[this]{if(selectionMode)return;viewMenu=!viewMenu;libraryReveal=false;invalidate();});
-    button(w-186,126,156,"Window reveal ▾",[this]{libraryReveal=!libraryReveal;viewMenu=false;invalidate();},libraryReveal);
+    button(w-116,80,86,editingPath?"Open":remote?"Search":"Refresh",[this]{if(editingPath)openFolder();else if(remote){whCollection=Json::object();searchRemote();}else rescan();});
+    const float toolbarWidth=(area-8)/2;
+    button(left,126,toolbarWidth,"View: "+std::string(galleryNames[static_cast<int>(gallery.view)])+" ▾",[this]{if(selectionMode)return;viewMenu=!viewMenu;libraryReveal=false;invalidate();});
+    button(left+toolbarWidth+8,126,toolbarWidth,"Effect: "+effectName(libraryTransition.effect)+" ▾",[this]{libraryReveal=!libraryReveal;viewMenu=false;invalidate();},libraryReveal);
     button(left,172,area-(remote?132:252),output=="*"?"All displays":output,[this]{nextOutput();});
     if(!remote)iconButton(w-274,172,112,selectionMode?"x":"checks",selectionMode?"Done":"Select",[this]{toggleSelection();},selectionMode);
     button(w-154,172,124,"Fit: "+mode,[this]{nextMode();});
@@ -2687,7 +2770,7 @@ private:
     text(*root, 68, 30, "Ballpaper", 23, ink);
     text(*root, 26, 88, "WALLPAPERS", 10, muted, 150);
     navigation(108,"Library",[this]{localLibrary();},galleryActive()&&!remote);
-    navigation(144,"Wallhaven",[this]{if(selectionMode)toggleSelection();query.clear();searchRemote();},galleryActive()&&remote);
+    navigation(144,"Wallhaven",[this]{if(selectionMode)toggleSelection();whBucketTarget.clear();openWallhaven("discover");},remote&&!bucketsPage&&!layerSettings&&!colors&&!about);
     navigation(180,"Buckets",[this]{openBuckets();},bucketsPage&&!workspacePage&&!schedulePage);
     navigation(216,"Workspaces",[this]{openBuckets();refreshWorkspaces();},bucketsPage&&workspacePage);
     navigation(252,"Schedule",[this]{openBuckets();schedulePage=true;invalidate();},bucketsPage&&schedulePage);
@@ -2697,11 +2780,12 @@ private:
     navigation(394,"Effects",[this]{openEffects();},layerSettings&&effectsTab);
     navigation(430,"Appearance",[this]{openLayerSettings();appearanceTab=true;invalidate();},layerSettings&&appearanceTab);
     navigation(h-54,"About",[this]{about=true;colors=layerSettings=editingBorder=false;editingRole.clear();invalidate();},about);
-    const std::string title = bucketsPage?(workspacePage?"Workspaces":schedulePage?"Schedule":"Buckets"):galleryActive() ? (remote ? "Wallhaven" : "Library") : colors ? (imageAdjustmentsPage ? "Image adjustments" : "Colours") : about ? "About Ballpaper" : appearanceTab ? "Appearance" : effectsTab ? "Effects library" : editingBorder?"Border colour":"Layer picker";
+    const std::string title = bucketsPage?(workspacePage?"Workspaces":schedulePage?"Schedule":"Buckets"):galleryActive() ? (remote ? "Wallhaven" : "Library") : colors ? (imageAdjustmentsPage ? "Image adjustments" : "Colours") : remote&&!layerSettings&&!colors&&!about ? "Wallhaven" : about ? "About Ballpaper" : appearanceTab ? "Appearance" : effectsTab ? "Effects library" : editingBorder?"Border colour":"Layer picker";
     text(*root,left,27,title,23,ink,area-110);
     button(w-116,22,38,window.fullscreen()?"↙":"↗",[this]{window.toggleFullscreen();});
     button(w-68,22,38,"×",[this]{running=false;});
     if(bucketsPage){renderBuckets(left,area,w,h);finishScene();return;}
+    if(remote && !layerSettings && !colors && !about && whPage!="results"){renderWallhaven(left,area,h);finishScene();return;}
     if(galleryActive()){renderGallery(w,h);finishScene();return;}
     if (layerSettings) {
       if (effectsTab && !effectAssignment) {

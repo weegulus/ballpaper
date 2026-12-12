@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Theme exports and committed-wallpaper updates in an isolated headless session."""
+from settings_io import read_data, write_data
 import json
 import os
 from pathlib import Path
@@ -86,8 +87,8 @@ try:
     start(['sway', '-c', str(conf)], env, 'sway')
     env['WAYLAND_DISPLAY'] = wait_for(lambda: next((p.name for p in RUNTIME.glob('wayland-*') if p.is_socket()), None), 'Compositor failed')
     env['SWAYSOCK'] = str(next(RUNTIME.glob('sway-ipc.*.sock')))
-    transitions = ARTIFACTS/'config/ballpaper/transitions.json'; transitions.parent.mkdir(parents=True)
-    transitions.write_text(json.dumps(dict(version=1, effect='instant', duration_ms=300)))
+    transitions = ARTIFACTS/'config/ballpaper/transitions.toml'; transitions.parent.mkdir(parents=True)
+    write_data(transitions, dict(version=1, effect='instant', duration_ms=300))
     daemon = start([str(BIN/'ballpaperd')], env, 'daemon')
     wait_for(lambda: len(ctl('status')['outputs']) == 2, 'Daemon failed')
     ctl('apply', red); wait_for(lambda: settled(red), 'Initial wallpaper failed')
@@ -98,7 +99,7 @@ try:
     ctl('colors', 'set', 'color4', '#123456')
     assert not palette_file.exists()
     ctl('colors', 'targets', 'noctalia'); ctl('colors', 'apply')
-    exported = json.loads(palette_file.read_text())
+    exported = read_data(palette_file)
     assert exported['dark']['terminal']['normal']['blue'] == '#123456'
     assert exported['light']['terminal']['normal']['blue'] == ctl('colors', 'show')['colors']['color4']['light']['color']
     assert not (ARTIFACTS/'config/noctalia').exists(), 'NOCTALIA_CONFIG_HOME was ignored'

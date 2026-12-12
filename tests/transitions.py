@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Pixel-test desktop effects and actual library preview in an isolated compositor."""
+from settings_io import read_data, write_data
 import argparse
 import json
 import os
@@ -23,11 +24,11 @@ if 'BALLPAPER_TEST_BIN' in os.environ:env.pop('BALLPAPER_LIBRARY_ASSETS_DIR',Non
 output='HEADLESS-1'
 red,green,blue=(230,40,50),(40,210,70),(35,95,210)
 paths=[LIBRARY/name for name in ('00-red.png','01-green.png','02-blue.png')]
-settings=ARTIFACTS/'config/ballpaper/transitions.json'
+settings=ARTIFACTS/'config/ballpaper/transitions.toml'
 settings.parent.mkdir(parents=True)
 def configure(effect='crossfade',direction='left',duration=1000,interval=1000):
-    settings.write_text(json.dumps(dict(version=1,effect=effect,direction=direction,duration_ms=duration,preview_interval_ms=interval,
-        window_reveal_start_percent=100,window_reveal_duration_ms=280)))
+    write_data(settings, dict(version=1,effect=effect,direction=direction,duration_ms=duration,preview_interval_ms=interval,
+        window_reveal_start_percent=100,window_reveal_duration_ms=280))
 def ctl(*cmd):return json.loads(sp.check_output([str(BIN/'ballpaperctl'),*map(str,cmd)],env=env))
 def screen():
     data=sp.check_output(['grim','-o',output,'-t','ppm','-'],env=env)
@@ -66,7 +67,7 @@ try:
     ctl('buckets','create','Effect test');ctl('buckets','add','Effect test',paths[0]);ctl('buckets','activate','Effect test')
     results=[]
     cases=[('sunlit-arcade','left'),('slat-turn','left'),('photo-cutout','left')] if args.studio else [('instant','left'),('crossfade','left'),('slide','left'),('wipe','left'),('dissolve','left'),('wipe','right'),('slide','up'),('wipe','down')]
-    community=json.loads((ROOT/'data/transitions/community/catalog.json').read_text())
+    community=read_data(ROOT/'data/transitions/community/catalog.json')
     if args.community:cases=[(item['id'],'up' if item['id']=='workspace-transporter' else 'down') for item in community]+[(effect,direction) for effect in ('workspace-crt-scanline','workspace-melt') for direction in ('up','down')]+[('wipe','right')]
     for effect,direction in cases:
         configure('instant');apply(paths[0]);wait_for(lambda:pixel(screen(),720,500)==red,'Baseline did not render')
@@ -123,24 +124,24 @@ try:
         keys('-k','Left');wait_for(lambda:pixel(screen(),800,450)==blue,'Wrap/unreadable skip did not reach the last image')
         assert ctl('status')['outputs'][0]['current']['path']==str(paths[2]),'Preview changed the desktop assignment'
         assert assignment_state.stat().st_mtime_ns==unchanged,'Preview rewrote desktop state'
-        assert json.loads(settings.read_text())['effect']=='crossfade','Preview unexpectedly saved settings'
+        assert read_data(settings)['effect']=='crossfade','Preview unexpectedly saved settings'
         keys('-k','e','-k','d','-k','Up','-M','ctrl','-k','s','-m','ctrl')
-        saved=json.loads(settings.read_text())
+        saved=read_data(settings)
         assert (saved['effect'],saved['direction'],saved['duration_ms'])==('slide','right',400),'Effect controls/save failed'
         if args.studio:
             # From Slide, cycle into each reference effect and check its original timing.
             keys('-k','e','-k','e','-k','e','-M','ctrl','-k','s','-m','ctrl')
-            wait_for(lambda:json.loads(settings.read_text())['effect']=='sunlit-arcade','Arcade choice did not save')
-            saved=json.loads(settings.read_text())
+            wait_for(lambda:read_data(settings)['effect']=='sunlit-arcade','Arcade choice did not save')
+            saved=read_data(settings)
             assert (saved['effect'],saved['duration_ms'])==('sunlit-arcade',3100),'Arcade preset timing missing'
             time.sleep(.4) # Allow the first Studio program to finish compiling before rebinding a virtual keyboard.
             keys('-k','e','-M','ctrl','-k','s','-m','ctrl')
-            wait_for(lambda:json.loads(settings.read_text())['effect']=='slat-turn','Slat choice did not save')
-            assert json.loads(settings.read_text())['duration_ms']==3400,'Slat preset timing missing'
+            wait_for(lambda:read_data(settings)['effect']=='slat-turn','Slat choice did not save')
+            assert read_data(settings)['duration_ms']==3400,'Slat preset timing missing'
             time.sleep(.4)
             keys('-k','e','-M','ctrl','-k','s','-m','ctrl')
-            wait_for(lambda:json.loads(settings.read_text())['effect']=='photo-cutout','Cutout choice did not save')
-            assert json.loads(settings.read_text())['effect']=='photo-cutout','Cutout unavailable in UI'
+            wait_for(lambda:read_data(settings)['effect']=='photo-cutout','Cutout choice did not save')
+            assert read_data(settings)['effect']=='photo-cutout','Cutout unavailable in UI'
             pointer=sp.Popen([str(ROOT/'build/pointer-test-driver'),'HEADLESS-1'],env=env,stdin=sp.PIPE,stdout=sp.PIPE,text=True,start_new_session=True)
             processes.append(pointer);assert pointer.stdout.readline().strip()=='ready'
             def point(command):
@@ -151,13 +152,13 @@ try:
                 point('move 350 250 1440 1000');point('click')
                 keys('-M','ctrl','s','-m','ctrl')
             select_effect('sunlit');screenshot('studio-effect-library')
-            wait_for(lambda:json.loads(settings.read_text())['effect']=='sunlit-arcade','Studio library click missed Arcade')
+            wait_for(lambda:read_data(settings)['effect']=='sunlit-arcade','Studio library click missed Arcade')
             select_effect('photo cutout')
-            wait_for(lambda:json.loads(settings.read_text())['effect']=='photo-cutout','Studio library click missed Cutout')
-            assert json.loads(settings.read_text())['preview_interval_ms']==1000,'Library activated a control underneath'
+            wait_for(lambda:read_data(settings)['effect']=='photo-cutout','Studio library click missed Cutout')
+            assert read_data(settings)['preview_interval_ms']==1000,'Library activated a control underneath'
             select_effect('slide')
             keys('-k','d','-k','Up','-M','ctrl','s','-m','ctrl')
-            saved=json.loads(settings.read_text())
+            saved=read_data(settings)
         if args.community:
             pointer=sp.Popen([str(ROOT/'build/pointer-test-driver'),'HEADLESS-1'],env=env,stdin=sp.PIPE,stdout=sp.PIPE,text=True,start_new_session=True)
             processes.append(pointer);assert pointer.stdout.readline().strip()=='ready'
@@ -169,17 +170,17 @@ try:
                 keys('-k','F4','-M','ctrl','f','-m','ctrl',query,'-k','Return')
                 click(x,y);keys('-M','ctrl','s','-m','ctrl')
             select_effect('venetian blinds');screenshot('community-library-selection')
-            wait_for(lambda:json.loads(settings.read_text())['effect']=='workspace-venetian-blinds','Last community effect is not selectable')
-            assert json.loads(settings.read_text())['duration_ms']==1000,'Venetian Blinds preset duration missing'
-            assert json.loads(settings.read_text())['direction']=='down','Community selection retained the old horizontal direction'
-            assert json.loads(settings.read_text())['preview_interval_ms']==1000,'Library clicked through'
+            wait_for(lambda:read_data(settings)['effect']=='workspace-venetian-blinds','Last community effect is not selectable')
+            assert read_data(settings)['duration_ms']==1000,'Venetian Blinds preset duration missing'
+            assert read_data(settings)['direction']=='down','Community selection retained the old horizontal direction'
+            assert read_data(settings)['preview_interval_ms']==1000,'Library clicked through'
             select_effect('slide')
             keys('-k','d','-k','Up','-M','ctrl','s','-m','ctrl')
-            saved=json.loads(settings.read_text())
+            saved=read_data(settings)
         # Leave enough motion after virtual-keyboard and screenshot round trips to
         # distinguish a paused-clock jump from ordinary animation on slow drivers.
         keys(*(['-k','Up']*8),'-M','ctrl','s','-m','ctrl')
-        saved=json.loads(settings.read_text())
+        saved=read_data(settings)
         screenshot('effects-library-preview')
         keys('-k','space')
         wait_for(lambda:pixel(screen(),800,450)==red,'Play did not advance through the library',timeout=5)
@@ -209,17 +210,17 @@ try:
         wait_for(lambda:pixel(screen(),220,250)==(34,42,52),'Effects library did not appear');time.sleep(1);keys('-k','Return')
         wait_for(lambda:pixel(screen(),800,450)==red,'Reopened preview failed')
         keys('-k','space','-M','ctrl','s','-m','ctrl')
-        assert json.loads(settings.read_text())==saved,'Saved controls did not survive restart'
+        assert read_data(settings)==saved,'Saved controls did not survive restart'
         sp.run(['swaymsg','[app_id="ballpaper"] floating enable, resize set width 720 px height 540 px, move position center'],env=env,check=True,stdout=sp.DEVNULL)
         time.sleep(.2);screenshot('effects-small-window')
         if args.community:
             select_effect('crt scanline',650,480);screenshot('community-small-library')
-            wait_for(lambda:json.loads(settings.read_text())['effect']=='workspace-crt-scanline','Small-window community selection failed')
-            assert json.loads(settings.read_text())['duration_ms']==800,'CRT preset timing missing'
-            assert json.loads(settings.read_text())['direction']=='down','CRT did not default to vertical travel'
+            wait_for(lambda:read_data(settings)['effect']=='workspace-crt-scanline','Small-window community selection failed')
+            assert read_data(settings)['duration_ms']==800,'CRT preset timing missing'
+            assert read_data(settings)['direction']=='down','CRT did not default to vertical travel'
             for expected in ('up','down','up'):
                 keys('-k','d','-M','ctrl','-k','s','-m','ctrl')
-                wait_for(lambda:json.loads(settings.read_text())['direction']==expected,'Vertical control offered the wrong direction')
+                wait_for(lambda:read_data(settings)['direction']==expected,'Vertical control offered the wrong direction')
             keys('-k','Right');time.sleep(.7);screenshot('community-library-transition')
         keys('-k','Escape','-k','Escape','-k','Escape');wait_for(lambda:app.poll() is not None,'Reopened app did not close')
         assert app.returncode==0

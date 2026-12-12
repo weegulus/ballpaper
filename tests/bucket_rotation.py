@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Buckets, automatic rotation and workspace routing in an isolated Umbriel session."""
+from settings_io import read_data, write_data
 import argparse
 import json
 import os
@@ -29,7 +30,7 @@ try:
     red=LIBRARY/'a-red.png';green=LIBRARY/'b-green.png';blue=LIBRARY/'c-blue.png'
     for path,color in [(red,(220,40,30)),(green,(30,210,70)),(blue,(30,70,220))]:png(path,96,64,lambda x,y,c=color:c)
     prefs=ARTIFACTS/'config/ballpaper';prefs.mkdir(parents=True)
-    (prefs/'transitions.json').write_text(json.dumps(dict(effect='instant')))
+    write_data(prefs/'transitions.toml', dict(effect='instant'))
     conf=ARTIFACTS/'umbriel.toml';conf.write_text('''[general]
 xwayland = false
 show_cheatsheet = false

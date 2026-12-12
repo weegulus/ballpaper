@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Check seven chrome-free layer layouts, input, saved settings and band transparency."""
+from settings_io import read_data, write_data
 import argparse,json,os,subprocess as sp,time
 from pathlib import Path
 from integration import ARTIFACTS,RUNTIME,LIBRARY,BIN,ROOT,png,start,stop,wait_for,processes,logs
@@ -10,7 +11,7 @@ env=dict(os.environ,XDG_RUNTIME_DIR=str(RUNTIME),XDG_STATE_HOME=str(ARTIFACTS/'s
 for k in ('WAYLAND_DISPLAY','DISPLAY','SWAYSOCK','NIRI_SOCKET','UMBRIEL_SOCKET','HYPRLAND_INSTANCE_SIGNATURE','DBUS_SESSION_BUS_ADDRESS'):env.pop(k,None)
 if 'BALLPAPER_TEST_BIN' in os.environ:env.pop('BALLPAPER_LIBRARY_ASSETS_DIR',None)
 views=['slices','depth','wall','hex','sandy','hand','collection']
-config=ARTIFACTS/'config/ballpaper/layer.json'
+config=ARTIFACTS/'config/ballpaper/layer.toml'
 def keys(*args):sp.run(['wtype','-s','100',*args,'-s','100'],env=env,check=True)
 def shot(name):sp.run(['grim','-o',output,str(ARTIFACTS/(name+'.png'))],env=env,check=True)
 def ctl(*cmd):return json.loads(sp.check_output([str(BIN/'ballpaperctl'),*map(str,cmd)],env=env))
@@ -21,9 +22,9 @@ try:
     colors=[(30+i*11,60+(i*19)%150,50+(i*29)%160) for i in range(18)]
     for i,c in enumerate(colors):png(LIBRARY/f'{i:02d}-wallpaper.png',160,100,lambda x,y,c=c:c)
     config.parent.mkdir(parents=True)
-    config.write_text(json.dumps(dict(version=1,view='slices',height_percent=50,position_percent=50,
+    write_data(config, dict(version=1,view='slices',height_percent=50,position_percent=50,
         corner_radius=20,border_width=2,border_color='#ffffff',directory=str(LIBRARY),
-        layouts={v:dict(height_percent=50,corner_radius=20,border_width=2) for v in views[1:]})))
+        layouts={v:dict(height_percent=50,corner_radius=20,border_width=2) for v in views[1:]}))
     conf=ARTIFACTS/'sway.conf';conf.write_text('output HEADLESS-1 mode 1440x1000\nseat seat0 fallback true\nfor_window [app_id="ballpaper"] border none\n')
     if args.umbriel:
         conf.write_text('[general]\nxwayland=false\nshow_cheatsheet=false\nautostart=[]\n[output.HEADLESS-1]\nmode="1440x1000"\n[animation]\nenabled=false\n')
@@ -63,8 +64,8 @@ try:
     rendered=set()
     for i,view in enumerate(views):
         keys('-k',str(i+1));time.sleep(.5);shot('layer-'+view)
-        bucket_file=config.with_name('buckets.json')
-        chosen=json.loads(bucket_file.read_text())['buckets']['all'].get('picker_view',json.loads(config.read_text())['view']) if bucket_file.exists() else json.loads(config.read_text())['view']
+        bucket_file=config.with_name('buckets.toml')
+        chosen=read_data(bucket_file)['buckets']['all'].get('picker_view',read_data(config)['view']) if bucket_file.exists() else read_data(config)['view']
         assert chosen==view,'Layer choice did not persist for the bucket'
         assert current()==str(baseline),'Browsing applied a wallpaper'
         f=frame();w,h,_=f
@@ -78,7 +79,7 @@ try:
     app=launch('saved-collection');shot('saved-collection');close(app)
     for view in views:
         app=launch('direct-'+view,view)
-        assert json.loads(config.with_name('buckets.json').read_text())['buckets']['all']['picker_view']=='collection','CLI override changed saved bucket layout'
+        assert read_data(config.with_name('buckets.toml'))['buckets']['all']['picker_view']=='collection','CLI override changed saved bucket layout'
         keys('-k','Right');time.sleep(.5)
         keys('-k','Return');wait_for(lambda:app.poll() is not None,'Direct layout apply did not close')
         wait_for(lambda:current()==str(LIBRARY/'01-wallpaper.png'),'Direct layout selected wrong wallpaper')
@@ -108,11 +109,11 @@ try:
     app=launch('settings-handoff','depth');keys('-k','F2');time.sleep(.7)
     assert app.poll() is None,'F2 failed to open settings'
     keys('-k','Down','-k','Down','-k','Right','-M','ctrl','s','-m','ctrl')
-    state=json.loads(config.read_text())
+    state=read_data(config)
     assert state['view']=='depth' and state['layouts']['depth']['card_width_percent']==54,'F2 did not edit the active layer profile'
     # The app's layout selector uses the same number keys as the layer.
     keys('-k','1','-M','ctrl','s','-m','ctrl')
-    wait_for(lambda:json.loads(config.read_text())['view']=='slices','Settings layout control did not save')
+    wait_for(lambda:read_data(config)['view']=='slices','Settings layout control did not save')
     shot('selector-layout-settings')
     if not target:
         sp.run(['swaymsg','[app_id="ballpaper"] floating enable, resize set width 720 px height 540 px, move position center'],env=env,check=True,stdout=sp.DEVNULL)

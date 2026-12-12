@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Exercise all seven picker views in a private compositor, including selection and apply."""
+from settings_io import read_data, write_data
 import argparse,json,os,subprocess as sp,time
 from pathlib import Path
 from integration import ARTIFACTS,RUNTIME,LIBRARY,BIN,ROOT,png,start,stop,wait_for,processes,logs
@@ -10,7 +11,7 @@ env=dict(os.environ,XDG_RUNTIME_DIR=str(RUNTIME),XDG_STATE_HOME=str(ARTIFACTS/'s
 for k in ('WAYLAND_DISPLAY','DISPLAY','SWAYSOCK','NIRI_SOCKET','UMBRIEL_SOCKET','HYPRLAND_INSTANCE_SIGNATURE','DBUS_SESSION_BUS_ADDRESS'):env.pop(k,None)
 if 'BALLPAPER_TEST_BIN' in os.environ:env.pop('BALLPAPER_LIBRARY_ASSETS_DIR',None)
 views=['slices','depth','wall','hex','sandy','hand','collection']
-config=ARTIFACTS/'config/ballpaper/picker.json'
+config=ARTIFACTS/'config/ballpaper/picker.toml'
 def keys(*args):sp.run(['wtype','-s','100',*args,'-s','100'],env=env,check=True)
 def shot(name):sp.run(['grim','-o',output,str(ARTIFACTS/(name+'.png'))],env=env,check=True)
 def ctl(*cmd):return json.loads(sp.check_output([str(BIN/'ballpaperctl'),*map(str,cmd)],env=env))
@@ -53,7 +54,7 @@ try:
     keys('-k','Right','-k','Right','-k','Right','-k','Right');time.sleep(.8)
     for i,view in enumerate(views):
         keys('-k',str(i+1));time.sleep(.35);shot(view)
-        assert json.loads(config.read_text())['view']==view,'View did not save'
+        assert read_data(config)['view']==view,'View did not save'
         assert current() is None,'Browsing applied a wallpaper'
     if not args.library:
         keys('-k','Return');wait_for(lambda:current()==str(LIBRARY/'04-wallpaper.png'),'Switching views lost selection')
@@ -92,7 +93,7 @@ try:
         for i,view in enumerate(views):keys('-k',str(i+1));time.sleep(.25);shot('small-'+view)
     keys('-k','Escape');wait_for(lambda:app.poll() is not None,'Picker did not close');assert app.returncode==0
     app=start([str(BIN/'ballpaper'),'--windowed','--directory',str(library)],env,'reopen');time.sleep(.8);shot('reopened-collection')
-    assert json.loads(config.read_text())['view']=='collection'
+    assert read_data(config)['view']=='collection'
     keys('-k','Escape');wait_for(lambda:app.poll() is not None,'Reopened picker did not close');assert app.returncode==0
     print(json.dumps(dict(result='passed',views=views,artifacts=str(ARTIFACTS)),indent=2),flush=True)
 finally:

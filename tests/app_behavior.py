@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Windowed startup, single-instance activation and visible Library transitions."""
+from settings_io import read_data, write_data
 import json
 import os
 import shlex
@@ -57,9 +58,10 @@ try:
     settings = ARTIFACTS/'config/ballpaper'
     settings.mkdir(parents=True)
     def configure(effect):
-        (settings/'transitions.json').write_text(json.dumps(dict(version=1, effect=effect,
-            duration_ms=1800, window_reveal_start_percent=100, window_reveal_duration_ms=200)))
+        write_data(settings/'library-transitions.toml', dict(version=1, effect=effect,
+            duration_ms=1800, window_reveal_start_percent=100, window_reveal_duration_ms=200))
     configure('crossfade')
+    write_data(settings/'transitions.toml', dict(version=1, effect='instant'))
     conf = ARTIFACTS/'sway.conf'
     conf.write_text('output HEADLESS-1 mode 1440x1000\nseat seat0 fallback true\n'
                     'focus_follows_mouse no\nfocus_on_window_activation focus\n'

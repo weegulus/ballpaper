@@ -123,12 +123,14 @@ Json readState(const fs::path& path) {
   return state;
 }
 void writeState(const fs::path& path, const Json& state) {
+  writeFileAtomic(path,state.dump(2)+"\n");
+}
+void writeFileAtomic(const fs::path& path, const std::string& bytes) {
   fs::create_directories(path.parent_path());
   std::string temporary = path.string() + ".XXXXXX";
   const int fd = mkstemp(temporary.data());
   if (fd < 0) throw std::system_error(errno, std::generic_category(), "Create state file");
   try {
-    const auto bytes = state.dump(2) + "\n";
     std::size_t offset = 0;
     while (offset < bytes.size()) {
       const auto count = write(fd, bytes.data() + offset, bytes.size() - offset);

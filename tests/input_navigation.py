@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Wheel bursts settle promptly; Z/X browse in the layer and app without editing text."""
+from settings_io import read_data, write_data
 import json
 import os
 import subprocess as sp
@@ -23,8 +24,8 @@ try:
     for i in range(80):png(LIBRARY/f'{i:02d}.png',160,100,lambda x,y,i=i:(30+i*2,40+(i*37)%180,50+(i*61)%170))
     conf=ARTIFACTS/'sway.conf';conf.write_text('output HEADLESS-1 mode 1280x720\nseat seat0 fallback true\nfocus_follows_mouse no\n')
     prefs=ARTIFACTS/'config/ballpaper';prefs.mkdir(parents=True)
-    (prefs/'layer.json').write_text(json.dumps(dict(directory=str(LIBRARY),layouts={v:dict(departure_duration_ms=500,fullscreen_hold_ms=0) for v in views})))
-    (prefs/'transitions.json').write_text(json.dumps(dict(effect='instant',window_reveal_duration_ms=100)))
+    write_data(prefs/'layer.toml', dict(directory=str(LIBRARY),layouts={v:dict(departure_duration_ms=500,fullscreen_hold_ms=0) for v in views}))
+    write_data(prefs/'transitions.toml', dict(effect='instant',window_reveal_duration_ms=100))
     start(['sway','-c',str(conf)],env,'sway')
     env['WAYLAND_DISPLAY']=wait_for(lambda:next((p.name for p in RUNTIME.glob('wayland-*') if p.is_socket()),None),'No compositor')
     start([str(BIN/'ballpaperd')],env,'daemon');wait_for(lambda:(RUNTIME/'ballpaper.sock').exists(),'No daemon')

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Link folders through the native chooser and rotate their changing contents."""
+from settings_io import read_data, write_data
 import json
 import os
 import subprocess as sp
@@ -14,9 +15,9 @@ env = dict(os.environ, XDG_RUNTIME_DIR=str(RUNTIME), XDG_CONFIG_HOME=str(ARTIFAC
 for key in ('WAYLAND_DISPLAY', 'DISPLAY', 'SWAYSOCK', 'NIRI_SOCKET', 'UMBRIEL_SOCKET',
             'HYPRLAND_INSTANCE_SIGNATURE', 'DBUS_SESSION_BUS_ADDRESS'):
     env.pop(key, None)
-config_path = ARTIFACTS/'config/ballpaper/buckets.json'
+config_path = ARTIFACTS/'config/ballpaper/buckets.toml'
 
-def config(): return json.loads(config_path.read_text())
+def config(): return read_data(config_path)
 def bucket(): return next((b for b in config()['buckets'].values() if b['name'] == 'Folders'), None)
 def ctl(*args): return json.loads(sp.check_output([str(BIN/'ballpaperctl'), *map(str, args)], env=env))
 def keys(*args): sp.run(['wtype', '-s', '100', *args, '-s', '150'], env=env, check=True)

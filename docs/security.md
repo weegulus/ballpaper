@@ -20,11 +20,25 @@ Those measures do not protect data from another process already running as you.
 
 ## Network access
 
-Local image browsing needs no online account. Opening Wallhaven performs HTTPS
-searches and thumbnail requests to Wallhaven; downloading a wallpaper fetches
+Local image browsing needs no online account. Wallhaven searches and collection
+browsing perform HTTPS API and thumbnail requests; downloading a wallpaper fetches
 the original into your chosen library's `Wallhaven/` directory. A `.source.json`
 file records its source links. Remote artwork retains its original rights.
 Opening a source link uses your system browser.
+
+Wallhaven API keys are stored through libsecret in the desktop's Secret Service
+keyring, never in settings, source metadata, URLs or command arguments. Requests
+send the key in `X-API-Key` to the fixed `https://wallhaven.cc/api/v1/` origin;
+authenticated redirects are rejected. The account form masks entered keys.
+Disconnect removes the stored key. Connecting requires an available, unlocked
+Secret Service keyring; there is no plaintext fallback. The account's username,
+filters and saved searches use `~/.config/ballpaper/wallhaven.toml`.
+
+Linked collection/search sources refresh hourly in the wallpaper service, with
+a user-selected limit of 24–2400 cached wallpapers per source. API requests are
+throttled across the app and service, with a cooldown after rate-limit responses.
+Failed refreshes retain the last available wallpapers. Unlinking a source removes
+its bucket membership without deleting downloaded files or changing Wallhaven.
 
 The documentation site loads an analytics script from `stats.barrulus.com`,
 configured for Ballpaper. That service receives analytics requests from your

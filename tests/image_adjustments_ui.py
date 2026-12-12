@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Image editor preview, matching, persistence and desktop pixels in private Sway."""
+from settings_io import read_data, write_data
 import json, os, subprocess as sp, time
 from integration import ARTIFACTS, RUNTIME, LIBRARY, BIN, ROOT, png, start, stop, wait_for, processes, logs
 
@@ -14,8 +15,8 @@ png(source, 160, 100, lambda x,y: (220,20,30))
 original = source.read_bytes()
 settings = ARTIFACTS/'config/ballpaper'
 settings.mkdir(parents=True)
-(settings/'transitions.json').write_text(json.dumps(dict(version=1,effect='instant',duration_ms=300)))
-(settings/'appearance.json').write_text(json.dumps(dict(version=1,background_opacity=100,glass_buttons=False)))
+write_data(settings/'transitions.toml', dict(version=1,effect='instant',duration_ms=300))
+write_data(settings/'appearance.toml', dict(version=1,background_opacity=100,glass_buttons=False))
 conf = ARTIFACTS/'sway.conf'
 conf.write_text('output HEADLESS-1 mode 1200x1000\nseat seat0 fallback true\ndefault_border none\nfocus_follows_mouse no\n')
 def ctl(*args): return json.loads(sp.check_output([str(BIN/'ballpaperctl'),*map(str,args)],env=env))
@@ -28,7 +29,7 @@ def pixel(x,y):
     raw=sp.check_output(['grim','-o','HEADLESS-1','-t','ppm','-'],env=env).split(b'\n',3)[3]
     return tuple(raw[(y*1200+x)*3:(y*1200+x)*3+3])
 def shot(name):sp.run(['grim','-o','HEADLESS-1',str(ARTIFACTS/(name+'.png'))],env=env,check=True)
-def saved():return json.loads(next((settings/'image-adjustments').glob('*.json')).read_text())['adjustments']
+def saved():return read_data(next((settings/'image-adjustments').glob('*.toml')))['adjustments']
 try:
     start(['sway','-c',str(conf)],env,'sway')
     env['WAYLAND_DISPLAY']=wait_for(lambda:next((p.name for p in RUNTIME.glob('wayland-*') if p.is_socket()),None),'Sway did not start')

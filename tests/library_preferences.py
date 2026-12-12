@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Folder persistence, independent preview controls and exclusive layer launches."""
+from settings_io import read_data, write_data
 import json
 import os
 import subprocess as sp
@@ -12,7 +13,7 @@ env = dict(os.environ, HOME=str(ARTIFACTS), XDG_RUNTIME_DIR=str(RUNTIME),
            WLR_BACKENDS='headless', WLR_HEADLESS_OUTPUTS='1', WLR_RENDERER='gles2')
 for key in ('WAYLAND_DISPLAY', 'DISPLAY', 'SWAYSOCK', 'DBUS_SESSION_BUS_ADDRESS'):
     env.pop(key, None)
-config = ARTIFACTS/'config/ballpaper/layer.json'
+config = ARTIFACTS/'config/ballpaper/layer.toml'
 new_library = ARTIFACTS/'saved wallpapers'
 new_library.mkdir()
 
@@ -20,7 +21,7 @@ def keys(*args):
     sp.run(['wtype', '-s', '100', *args, '-s', '100'], env=env, check=True)
 
 def saved():
-    return json.loads(config.read_text())
+    return read_data(config)
 
 def layer(name, *args):
     app = start([str(BIN/'ballpaper'), '--layer', *args], env, name)
@@ -32,8 +33,8 @@ try:
     for i in range(16):
         png(new_library/f'{i:02d}.png', 160, 100, lambda x, y, i=i: (40+i*10, 60+y, 80+x))
     config.parent.mkdir(parents=True)
-    config.write_text(json.dumps(dict(version=1, directory=str(LIBRARY), view='depth',
-                                     layouts={'depth': {'card_width_percent': 29}})))
+    write_data(config, dict(version=1, directory=str(LIBRARY), view='depth',
+                                     layouts={'depth': {'card_width_percent': 29}}))
     conf = ARTIFACTS/'sway.conf'
     conf.write_text('output HEADLESS-1 mode 1440x1000\nseat seat0 fallback true\ndefault_border none\n')
     start(['sway', '-c', str(conf)], env, 'sway')

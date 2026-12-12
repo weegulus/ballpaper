@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Check seven chrome-free layer layouts, input, saved settings and band transparency."""
+from settings_io import read_data, write_data
 import argparse,json,os,subprocess as sp,time
 from pathlib import Path
 from integration import ARTIFACTS,RUNTIME,LIBRARY,BIN,ROOT,png,start,stop,wait_for,processes,logs
@@ -10,7 +11,7 @@ env=dict(os.environ,XDG_RUNTIME_DIR=str(RUNTIME),XDG_STATE_HOME=str(ARTIFACTS/'s
 for k in ('WAYLAND_DISPLAY','DISPLAY','SWAYSOCK','NIRI_SOCKET','UMBRIEL_SOCKET','HYPRLAND_INSTANCE_SIGNATURE','DBUS_SESSION_BUS_ADDRESS'):env.pop(k,None)
 if 'BALLPAPER_TEST_BIN' in os.environ:env.pop('BALLPAPER_LIBRARY_ASSETS_DIR',None)
 views=['slices','depth','wall','hex','sandy','hand','collection']
-config=ARTIFACTS/'config/ballpaper/layer.json'
+config=ARTIFACTS/'config/ballpaper/layer.toml'
 def keys(*args):sp.run(['wtype','-s','100',*args,'-s','100'],env=env,check=True)
 def shot(name):sp.run(['grim','-o',output,str(ARTIFACTS/(name+'.png'))],env=env,check=True)
 def ctl(*cmd):return json.loads(sp.check_output([str(BIN/'ballpaperctl'),*map(str,cmd)],env=env))
@@ -22,8 +23,8 @@ try:
     for i,c in enumerate(colors):png(LIBRARY/f'{i:02d}-wallpaper.png',160,100,lambda x,y,c=c:c)
     config.parent.mkdir(parents=True)
     # Existing Slices settings must not dictate defaults for the other layouts.
-    config.write_text(json.dumps(dict(version=1,view='slices',height_percent=30,position_percent=50,
-        gap=18,corner_radius=0,border_width=0,directory=str(args.library or LIBRARY))))
+    write_data(config, dict(version=1,view='slices',height_percent=30,position_percent=50,
+        gap=18,corner_radius=0,border_width=0,directory=str(args.library or LIBRARY)))
     conf=ARTIFACTS/'sway.conf';conf.write_text('output HEADLESS-1 mode 1440x1000\nseat seat0 fallback true\nfor_window [app_id="ballpaper"] border none\n')
     if args.umbriel:
         conf.write_text('[general]\nxwayland=false\nshow_cheatsheet=false\nautostart=[]\n[output.HEADLESS-1]\nmode="1440x1000"\n[animation]\nenabled=false\n')
@@ -42,7 +43,7 @@ try:
     if args.niri:output=wait_for(lambda:ctl('status')['outputs'][0]['name'],'Missing Niri output')
     app=start([str(BIN/'ballpaper'),'--settings'],env,'profile-settings');time.sleep(.8);keys('-k','1')
     def save():
-        keys('-M','ctrl','s','-m','ctrl');time.sleep(.15);return json.loads(config.read_text())
+        keys('-M','ctrl','s','-m','ctrl');time.sleep(.15);return read_data(config)
     state=save()
     assert all(state['layouts'][v]['height_percent']==100 for v in views[1:]),'Profiles inherited Slices band'
     before=state.copy()

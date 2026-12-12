@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Remove stale saved assignments without changing live workspaces or wallpapers."""
+from settings_io import read_data, write_data
 import json, os, socket, subprocess as sp, threading, time
 from integration import ARTIFACTS, RUNTIME, LIBRARY, BIN, ROOT, png, start, stop, wait_for, processes, logs
 
@@ -11,8 +12,8 @@ for key in ('WAYLAND_DISPLAY','DISPLAY','SWAYSOCK','NIRI_SOCKET','HYPRLAND_INSTA
     env.pop(key,None)
 image=LIBRARY/'wallpaper.png';png(image,96,64,lambda x,y:(40,80,120));original=image.read_bytes()
 prefs=ARTIFACTS/'config/ballpaper';prefs.mkdir(parents=True)
-(prefs/'appearance.json').write_text(json.dumps(dict(background_opacity=100)))
-(prefs/'transitions.json').write_text(json.dumps(dict(effect='instant')))
+write_data(prefs/'appearance.toml', dict(background_opacity=100))
+write_data(prefs/'transitions.toml', dict(effect='instant'))
 selector=lambda value:json.dumps(value,separators=(',',':'))
 live=selector(['name','Current work'])
 old_unnamed=selector(['id','previous-session','ws-2'])
@@ -20,8 +21,8 @@ old_named=selector(['name','Old work'])
 config=dict(version=1,active_bucket='all',directory=str(LIBRARY),workspace_wallpapers_enabled=True,
             buckets={'all':dict(name='All wallpapers',members=[],interval_seconds=0,order='shuffle')},
             workspaces={live:{'bucket':'all'},old_unnamed:{'path':str(image)},old_named:{'bucket':'all'}})
-settings=prefs/'buckets.json';settings.write_text(json.dumps(config))
-def bindings():return json.loads(settings.read_text())['workspaces']
+settings=prefs/'buckets.toml';write_data(settings, config)
+def bindings():return read_data(settings)['workspaces']
 def ctl(*args):return json.loads(sp.check_output([str(BIN/'ballpaperctl'),*args],env=env))
 server=socket.socket(socket.AF_UNIX);server.bind(env['UMBRIEL_SOCKET']);server.listen();clients=[]
 def snapshots():
@@ -57,7 +58,7 @@ try:
     click(620,317);assert bindings()=={live:{'bucket':'all'}},'Live workspace gained a removal action'
     click(75,125);click(75,233);time.sleep(.4);shot('workspaces-after-removal')
     assert bindings()=={live:{'bucket':'all'}} and image.read_bytes()==original
-    assert json.loads(settings.read_text())['buckets']==config['buckets']
+    assert read_data(settings)['buckets']==config['buckets']
     print('Passed: remove named and unnamed stale cards, compact controls, persistence, live assignments and original files retained')
 finally:
     for process in reversed(processes):stop(process)

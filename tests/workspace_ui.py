@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Unnamed workspaces remain visible with an older daemon; restart preserves state."""
+from settings_io import read_data, write_data
 import argparse
 import json
 import os
@@ -27,8 +28,8 @@ try:
     red=LIBRARY/'red.png';blue=LIBRARY/'blue.png'
     for path,color in [(red,(150,40,40)),(blue,(30,65,150))]:png(path,96,64,lambda x,y,c=color:c)
     prefs=ARTIFACTS/'config/ballpaper';prefs.mkdir(parents=True)
-    (prefs/'transitions.json').write_text(json.dumps(dict(effect='instant')))
-    (prefs/'appearance.json').write_text(json.dumps(dict(background_opacity=100)))
+    write_data(prefs/'transitions.toml', dict(effect='instant'))
+    write_data(prefs/'appearance.toml', dict(background_opacity=100))
     conf=ARTIFACTS/'umbriel.toml';conf.write_text('''[general]
 xwayland = false
 show_cheatsheet = false
@@ -55,10 +56,10 @@ workspaces = 3
     processes.append(driver);assert driver.stdout.readline().strip()=='ready'
     click(75,233);time.sleep(.6);shot('unnamed-legacy-service')
     click(473,346)
-    wait_for(lambda:json.loads((prefs/'buckets.json').read_text()).get('workspace_transition_ms')==1250,'Workspace fade slider did not save')
+    wait_for(lambda:read_data(prefs/'buckets.toml').get('workspace_transition_ms')==1250,'Workspace fade slider did not save')
     # The second unnamed workspace must have an actionable assignment dropdown.
     click(600,638);keys('-k','End','-k','Return')
-    def bindings():return json.loads((prefs/'buckets.json').read_text())['workspaces']
+    def bindings():return read_data(prefs/'buckets.toml')['workspaces']
     wait_for(lambda:len(bindings())==1,'Unnamed workspaces were hidden behind old-daemon response')
     assert list(bindings().values())[0]['bucket']!='all'
     before=current();click(1170,231)

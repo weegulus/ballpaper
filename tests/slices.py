@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Pixel/input tests for the chrome-free layer picker, in a private compositor."""
+from settings_io import read_data, write_data
 import argparse
 import json
 import os
@@ -155,11 +156,11 @@ try:
     # Styled band: transparent outside/cutouts/gaps, slanted edges, rounded corners and borders.
     ctl('apply', LIBRARY / '6.png')
     wait_for(lambda: all(row['current']['path'].endswith('/6.png') and not row['pending'] for row in status().values()), 'Background did not reset')
-    settings_file = ARTIFACTS / 'config/ballpaper/layer.json'
+    settings_file = ARTIFACTS / 'config/ballpaper/layer.toml'
     settings_file.parent.mkdir(parents=True, exist_ok=True)
     settings = dict(version=1, height_percent=60, position_percent=50, gap=18, angle=12,
                     corner_radius=24, border_width=3, border_color='#ffffff', directory=str(LIBRARY))
-    settings_file.write_text(json.dumps(settings))
+    write_data(settings_file, settings)
     if has_pointer:
         pointer(f'move {width // 2} {height // 2} {width} {height}')
     styled = start([str(BIN / 'ballpaper'), '--layer', '--output', output], env, 'styled-layer')
@@ -191,7 +192,7 @@ try:
 
     # Function keys must release the exclusive layer and hand keyboard focus to settings.
     original_settings = settings_file.read_text()
-    appearance_file = ARTIFACTS / 'config/ballpaper/appearance.json'
+    appearance_file = ARTIFACTS / 'config/ballpaper/appearance.toml'
     for shortcut in ('F3', 'F2'):
         editor = start([str(BIN / 'ballpaper'), '--layer', '--directory', str(LIBRARY), '--output', output], env, 'handoff-' + shortcut)
         wait_for(lambda: pixel(width//2, height//2) == colors[0], 'Handoff layer did not appear')
@@ -199,11 +200,11 @@ try:
         assert editor.poll() is None, 'Settings shortcut closed the process'
         if shortcut == 'F3':
             keys('-k', 'Home', '-M', 'ctrl', 's', '-m', 'ctrl')
-            wait_for(lambda: appearance_file.exists() and json.loads(appearance_file.read_text())['background_opacity'] == 0,
+            wait_for(lambda: appearance_file.exists() and read_data(appearance_file)['background_opacity'] == 0,
                      'F3 did not open Appearance and receive keyboard focus')
         else:
             keys('-k', 'Left', '-M', 'ctrl', 's', '-m', 'ctrl')
-            wait_for(lambda: json.loads(settings_file.read_text())['height_percent'] == 55,
+            wait_for(lambda: read_data(settings_file)['height_percent'] == 55,
                      'F2 did not open Selector settings and receive keyboard focus')
         assert status()[output]['current']['path'].endswith('/6.png'), 'Opening settings applied a wallpaper'
         keys('-k', 'Escape', '-k', 'Escape')
@@ -212,7 +213,7 @@ try:
     settings_file.write_text(original_settings)
     editor = start([str(BIN / 'ballpaper'), '--appearance', '--directory', str(LIBRARY)], env, 'direct-appearance')
     time.sleep(.8); keys('-k', 'End', '-M', 'ctrl', 's', '-m', 'ctrl')
-    wait_for(lambda: json.loads(appearance_file.read_text())['background_opacity'] == 100, '--appearance opened the wrong page')
+    wait_for(lambda: read_data(appearance_file)['background_opacity'] == 100, '--appearance opened the wrong page')
     keys('-k', 'Escape', '-k', 'Escape')
     wait_for(lambda: editor.poll() is not None, 'Direct Appearance launch did not close')
 
@@ -220,8 +221,8 @@ try:
     editor = start([str(BIN / 'ballpaper'), '--settings', '--directory', str(LIBRARY)], env, 'layer-settings-ui')
     time.sleep(.8)
     keys('-k', 'Left', *sum((['-k', 'Down', '-k', 'Right'] for _ in range(6)), []), '#123456', '-k', 'Return', '-M', 'ctrl', 's', '-m', 'ctrl')
-    wait_for(lambda: json.loads(settings_file.read_text())['border_color'] == '#123456', 'In-app settings did not save')
-    saved = json.loads(settings_file.read_text())
+    wait_for(lambda: read_data(settings_file)['border_color'] == '#123456', 'In-app settings did not save')
+    saved = read_data(settings_file)
     assert [saved[k] for k in ('height_percent','position_percent','gap','angle','corner_radius','border_width')] == [55,55,20,14,28,4], saved
     sp.run(['grim', '-o', output, str(ARTIFACTS / 'layer-settings-ui.png')], env=env, check=True)
     if has_pointer:

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Layer placement stays separate from all-display and explicit-output applies."""
+from settings_io import read_data, write_data
 import json
 import os
 import subprocess as sp
@@ -38,10 +39,10 @@ try:
         png(path, 96, 64, lambda x, y, c=colour: c)
     settings = ARTIFACTS/'config/ballpaper'
     settings.mkdir(parents=True)
-    (settings/'transitions.json').write_text(json.dumps(dict(version=1, effect='instant', window_reveal_duration_ms=100)))
-    (settings/'layer.json').write_text(json.dumps(dict(version=1, directory=str(LIBRARY), layouts={
+    write_data(settings/'transitions.toml', dict(version=1, effect='instant', window_reveal_duration_ms=100))
+    write_data(settings/'layer.toml', dict(version=1, directory=str(LIBRARY), layouts={
         view: dict(departure_duration_ms=500, expansion_duration_ms=500, fullscreen_hold_ms=0)
-        for view in ('slices', 'wall')})))
+        for view in ('slices', 'wall')}))
     conf = ARTIFACTS/'sway.conf'
     conf.write_text('output HEADLESS-1 mode 800x600 pos 0 0\noutput HEADLESS-2 mode 1024x768 pos 800 0\nseat seat0 fallback true\nfocus_follows_mouse no\n')
     start(['sway', '-c', str(conf)], env, 'sway')

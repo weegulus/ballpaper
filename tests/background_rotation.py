@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Timed wallpaper effects animate behind an opaque application window."""
+from settings_io import read_data, write_data
 import json,os,subprocess as sp,time
 from integration import ARTIFACTS,RUNTIME,LIBRARY,BIN,png,start,stop,wait_for,processes,logs
 
@@ -18,8 +19,8 @@ try:
  a,b=LIBRARY/'a.png',LIBRARY/'b.png'
  for path,color in ((a,red),(b,blue)):png(path,96,64,lambda x,y,c=color:c)
  prefs=ARTIFACTS/'config/ballpaper';prefs.mkdir(parents=True)
- (prefs/'appearance.json').write_text(json.dumps(dict(background_opacity=100)))
- transition=prefs/'transitions.json';transition.write_text(json.dumps(dict(effect='instant')))
+ write_data(prefs/'appearance.toml', dict(background_opacity=100))
+ transition=prefs/'transitions.toml';write_data(transition, dict(effect='instant'))
  conf=ARTIFACTS/'sway.conf';conf.write_text('output HEADLESS-1 mode 1280x800\nseat seat0 fallback true\nfocus_follows_mouse no\ndefault_border none\nfor_window [app_id="ballpaper"] floating enable, resize set 800 600, move position 240 100\n')
  start(['sway','-c',str(conf)],env,'sway')
  env['WAYLAND_DISPLAY']=wait_for(lambda:next((p.name for p in RUNTIME.glob('wayland-*') if p.is_socket()),None),'No display')
@@ -28,7 +29,7 @@ try:
  ctl('apply',a);wait_for(lambda:current().get('path')==str(a),'No baseline wallpaper')
  app=start([str(BIN/'ballpaper'),'--windowed','--appearance','--directory',str(LIBRARY)],env,'app');time.sleep(.8)
  baseline=pixel(frame(),500,650)
- transition.write_text(json.dumps(dict(effect='crossfade',duration_ms=1200,window_reveal_start_percent=100,window_reveal_duration_ms=500)))
+ write_data(transition, dict(effect='crossfade',duration_ms=1200,window_reveal_start_percent=100,window_reveal_duration_ms=500))
  ctl('buckets','directory',LIBRARY);ctl('buckets','rotation','all',2,'name')
  samples=[];deadline=time.monotonic()+5;next_edit=0;edit=0
  while time.monotonic()<deadline:
@@ -38,7 +39,7 @@ try:
    ctl('workspaces','transition',500+edit*50)
    edit+=1;next_edit=time.monotonic()+.4
   data=frame();samples.append((pixel(data,20,400),pixel(data,500,650)));time.sleep(.035)
- (ARTIFACTS/'samples.json').write_text(json.dumps(samples))
+ write_data(ARTIFACTS/'samples.json', samples)
  assert all(window==baseline for desktop,window in samples),'Automatic rotation covered the application window'
  assert any(45<desktop[0]<205 and 45<desktop[2]<205 for desktop,window in samples),'Background effect did not animate'
  assert any(max(abs(x-y) for x,y in zip(desktop,blue))<3 for desktop,window in samples),'Rotation did not reach the next wallpaper'

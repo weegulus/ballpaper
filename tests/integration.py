@@ -280,7 +280,7 @@ def main():
     if '--online' in sys.argv:
         picker = start([str(BIN / 'ballpaper'), '--directory', str(LIBRARY)], env, 'picker-online')
         time.sleep(1)
-        subprocess.run(['wtype', '-s', '300', 'w', '-s', '200'], env=env, check=True)
+        subprocess.run(['wtype', '-s', '300', 'w', '-k', 'Return', '-s', '200'], env=env, check=True)
         wait_for(lambda: len(list((ARTIFACTS / 'cache/ballpaper/wallhaven').glob('*.jpg'))) >= 5,
                  'Wallhaven thumbnails did not load', timeout=35)
         time.sleep(0.5)

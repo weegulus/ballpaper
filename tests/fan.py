@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Exercise Fan controls, four edges, layer switching, application and compact UI."""
+from settings_io import read_data, write_data
 import json, os, subprocess as sp, time
 from integration import ARTIFACTS, RUNTIME, LIBRARY, BIN, ROOT, png, start, stop, wait_for, processes, logs
 
@@ -9,12 +10,12 @@ env=dict(os.environ, XDG_RUNTIME_DIR=str(RUNTIME), XDG_CONFIG_HOME=str(ARTIFACTS
          BALLPAPER_SOCKET=str(RUNTIME/'ballpaper.sock'))
 for key in ('WAYLAND_DISPLAY','DISPLAY','SWAYSOCK'):env.pop(key,None)
 if 'BALLPAPER_TEST_BIN' in os.environ:env.pop('BALLPAPER_LIBRARY_ASSETS_DIR',None)
-config=ARTIFACTS/'config/ballpaper/layer.json'
+config=ARTIFACTS/'config/ballpaper/layer.toml'
 def keys(*args):sp.run(['wtype','-s','100',*args,'-s','100'],env=env,check=True)
 def shot(name):sp.run(['grim','-o','HEADLESS-1',str(ARTIFACTS/(name+'.png'))],env=env,check=True)
 def save():
     keys('-M','ctrl','s','-m','ctrl')
-    return json.loads(config.read_text())
+    return read_data(config)
 def row(index):
     # Aim angle follows Spread; retain the other controls' semantic indices here.
     index+=index>=3
@@ -68,7 +69,7 @@ try:
     keys('-k','Escape','-k','Escape','-k','Escape');wait_for(lambda:app.poll() is not None,'Settings did not close')
     for x,y,edge in ((50,100,'bottom'),(25,15,'left')):
         sample=json.loads(json.dumps(initial));sample['layouts']['fan'].update(focus_x_percent=x,focus_y_percent=y,edge=edge)
-        config.write_text(json.dumps(sample))
+        write_data(config, sample)
         app=start([str(BIN/'ballpaper'),'--layer','--view','fan'],env,'radial-'+edge)
         time.sleep(.7);filled();shot('radial-'+edge)
         if edge=='left':unsplit_rear()
@@ -78,12 +79,12 @@ try:
             time.sleep(.4);unsplit_rear();shot('radial-left-moved')
         keys('-k','Escape');wait_for(lambda:app.poll() is not None,'Radial layer did not close')
     # Restore the default geometry for predictable pointer coordinates.
-    initial['layouts']['fan']['transition']='instant';config.write_text(json.dumps(initial))
+    initial['layouts']['fan']['transition']='instant';write_data(config, initial)
     app=start([str(BIN/'ballpaper'),'--layer','--view','hand','--directory',str(LIBRARY)],env,'layer')
     time.sleep(.6);keys('-k','8');time.sleep(.5)
-    assert json.loads(config.with_name('buckets.json').read_text())['buckets']['all']['picker_view']=='fan'
-    keys('-k','g');assert json.loads(config.with_name('buckets.json').read_text())['buckets']['all']['picker_view']=='slices'
-    assert json.loads(config.read_text())['view']=='fan','Layer shortcut changed the global default'
+    assert read_data(config.with_name('buckets.toml'))['buckets']['all']['picker_view']=='fan'
+    keys('-k','g');assert read_data(config.with_name('buckets.toml'))['buckets']['all']['picker_view']=='slices'
+    assert read_data(config)['view']=='fan','Layer shortcut changed the global default'
     keys('-k','8','-k','Right');time.sleep(.6)
     pointer=sp.Popen(
         [str(ROOT/'build/pointer-test-driver'),'HEADLESS-1'],env=env,stdin=sp.PIPE,stdout=sp.PIPE,text=True,start_new_session=True)

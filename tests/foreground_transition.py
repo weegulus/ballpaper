@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Manual changes bypass swap effects and preserve application input in isolated compositors."""
+from settings_io import read_data, write_data
 import argparse, json, os, subprocess as sp, time
 from pathlib import Path
 from integration import ARTIFACTS,RUNTIME,LIBRARY,BIN,ROOT,png,start,stop,wait_for,processes,logs
@@ -17,11 +18,11 @@ if 'BALLPAPER_TEST_BIN' in os.environ:env.pop('BALLPAPER_LIBRARY_ASSETS_DIR',Non
 output='HEADLESS-1'
 red,green,blue=(230,40,50),(40,210,70),(35,95,210)
 paths=[LIBRARY/name for name in ('00-red.png','01-green.png','02-blue.png')]
-settings=ARTIFACTS/'config/ballpaper/transitions.json'
+settings=ARTIFACTS/'config/ballpaper/transitions.toml'
 settings.parent.mkdir(parents=True)
 def configure(effect='crossfade',duration=1000,start=100,fade=280):
-    settings.write_text(json.dumps(dict(version=1,effect=effect,direction='left',duration_ms=duration,preview_interval_ms=30000,
-        window_reveal_start_percent=start,window_reveal_duration_ms=fade)))
+    write_data(settings, dict(version=1,effect=effect,direction='left',duration_ms=duration,preview_interval_ms=30000,
+        window_reveal_start_percent=start,window_reveal_duration_ms=fade))
 def ctl(*cmd):return json.loads(sp.check_output([str(BIN/'ballpaperctl'),*map(str,cmd)],env=env))
 def frame():
     raw=sp.check_output(['grim','-o',output,'-t','ppm','-'],env=env)

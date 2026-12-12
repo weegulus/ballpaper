@@ -92,6 +92,24 @@ stays visible through installation and reveal.
 `tests/app_behavior.py` checks windowed startup, concurrent launches, activation
 of the existing window, settings forwarding, recovery after a crash, and visible
 Library transitions with an independent layer picker.
+`tests/reveal_settings.py` selects a Library effect through the UI, checks its
+rendered animation against a different scheduled effect, and verifies independent
+settings, all eight views, compact controls and persistence after relaunch.
+
+`wallhaven-test` uses an injected API transport and downloader to cover filters,
+collection URLs, rating enforcement, paged random seeds, TOML persistence,
+credential rejection, source deduplication, refresh and offline retention. It
+also checks that an unavailable keyring fails without writing a key to disk.
+`tests/wallhaven_ui.py` checks the native Search/Saved/Collections/Account pages,
+masked input and linking through the existing bucket chooser at normal and
+compact sizes, with network access disabled. Run it against a build containing
+`pointer-test-driver`; installed-app tests can stage that test helper alongside
+the app. The optional `tests/integration.py --online` verifies real public search
+and download; private collection access requires a real account and keyring.
+`tests/wallhaven_ui.py --public-collections` checks real public collection
+browsing and Details. `tests/wallhaven_keyring.py PATH_TO_WALLHAVEN_TEST` exercises
+store, lookup and deletion in a disposable GNOME keyring on a private D-Bus bus;
+it never connects to the user's real keyring.
 `tests/foreground_transition.py` checks that command-line choices bypass saved swap
 effects and leave application windows visible. `tests/background_rotation.py`
 checks that automatic rotation still animates behind windows. `tests/transitions.py`
@@ -197,3 +215,12 @@ workspace assignments. It also saves the workspace fade through the slider.
 The workspace-arrival pixel test checks the default fade, a custom duration and
 instant mode; the bucket tests cover independent picker styles and workspace
 overrides. Presentation-setting edits must not reset rotation timers.
+
+TOML migration tests cover every preference family, backups, malformed input,
+concurrent startup and TOML precedence. Schedule tests cover random pools, hidden
+and imported effects, missing imports and Library independence. Run the desktop
+control and shared-output check with:
+
+```sh
+nix develop .#ci --command python3 tests/schedule_effects.py
+```

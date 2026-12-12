@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Capture Sand Collapse's opening and catch full-width horizontal release seams."""
+from settings_io import read_data, write_data
 import argparse
 import json
 from pathlib import Path
@@ -20,12 +21,12 @@ env = dict(os.environ, XDG_RUNTIME_DIR=str(RUNTIME), XDG_STATE_HOME=str(ARTIFACT
 for key in ('WAYLAND_DISPLAY','DISPLAY','SWAYSOCK','NIRI_SOCKET','UMBRIEL_SOCKET','HYPRLAND_INSTANCE_SIGNATURE','DBUS_SESSION_BUS_ADDRESS'):
     env.pop(key,None)
 if 'BALLPAPER_TEST_BIN' in os.environ: env.pop('BALLPAPER_LIBRARY_ASSETS_DIR',None)
-settings=ARTIFACTS/'config/ballpaper/transitions.json';settings.parent.mkdir(parents=True)
+settings=ARTIFACTS/'config/ballpaper/transitions.toml';settings.parent.mkdir(parents=True)
 red,blue=(230,40,50),(35,95,210)
 width,height=map(int,args.size.split('x'))
 
 def configure(effect,duration):
-    settings.write_text(json.dumps(dict(version=1,effect=effect,direction='down',duration_ms=duration,preview_interval_ms=1000)))
+    write_data(settings, dict(version=1,effect=effect,direction='down',duration_ms=duration,preview_interval_ms=1000))
 def ctl(*cmd): return json.loads(sp.check_output([str(BIN/'ballpaperctl'),*map(str,cmd)],env=env))
 def capture():
     data=sp.check_output(['grim','-o','HEADLESS-1','-t','ppm','-'],env=env)
@@ -68,7 +69,7 @@ try:
         if len(captured)<4 and elapsed >= (.15,.55,1.0,1.5)[len(captured)]:captured.append(data)
     for i,data in enumerate(captured):save('opening-'+str(i),data)
     if worst[2]:save('worst-seam',worst[2])
-    (ARTIFACTS/'measurements.json').write_text(json.dumps(frames,indent=2))
+    write_data(ARTIFACTS/'measurements.json', frames, indent=2)
     print(json.dumps(dict(max_seam=worst[0],row=worst[1],artifacts=str(ARTIFACTS))),flush=True)
     wait_for(lambda:center(capture()[1])==blue,'Sand did not finish')
     assert worst[0]<.085,f'Horizontal release seam: {worst[0]:.1%} of screen at row {worst[1]}'

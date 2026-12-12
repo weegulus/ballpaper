@@ -1,3 +1,4 @@
+#include "settings.h"
 #include "colour_picker.h"
 #include "layer_config.h"
 #include "theme_targets.h"
@@ -27,8 +28,8 @@ int main(){
     palette["colors"]["color4"]["dark"]["color"]="#ff5588";writeState(palettePath(),palette);refreshBorderTheme();
     require(resolvedBorderColour(loaded.layouts[7].borderColor,loaded.layouts[7].borderThemeRole)!=primary,"Saved theme border became a fixed hex colour");
     require(resolvedBorderColour("#123456","")=="#123456","Palette change overwrote a custom border");
-    auto legacy=Json::parse(std::ifstream(layerConfigPath()));legacy.erase("border_theme_role");
-    legacy["layouts"]["fan"].erase("border_theme_role");writeState(layerConfigPath(),legacy);loaded=loadLayerConfig();
+    auto legacy=readSettings(layerConfigPath());legacy.erase("border_theme_role");
+    legacy["layouts"]["fan"].erase("border_theme_role");writeSettings(layerConfigPath(),legacy);loaded=loadLayerConfig();
     require(loaded.borderThemeRole.empty() && loaded.layouts[7].borderThemeRole.empty(),"Old custom borders became theme-linked");
     std::ofstream(palettePath())<<"invalid json";refreshBorderTheme();
     require(validHex(resolvedBorderColour("#123456","primary")),"Malformed palette broke border rendering");

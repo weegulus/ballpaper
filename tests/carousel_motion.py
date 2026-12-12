@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Capture transitions, not just settled frames; reject transient gaps in the wallpaper band."""
+from settings_io import read_data, write_data
 import argparse
 import json
 import math
@@ -45,9 +46,9 @@ try:
     wait_for(lambda:(RUNTIME/'ballpaper.sock').exists(),'Daemon failed')
     ctl('apply',background)
     wait_for(lambda:ctl('status')['outputs'][0]['pending'] is None,'Background failed')
-    settings=ARTIFACTS/'config/ballpaper/layer.json';settings.parent.mkdir(parents=True)
-    settings.write_text(json.dumps(dict(version=1,height_percent=30,position_percent=40,gap=4,angle=-14,
-                                       corner_radius=32,border_width=4,border_color='#ffffff',directory=str(library))))
+    settings=ARTIFACTS/'config/ballpaper/layer.toml';settings.parent.mkdir(parents=True)
+    write_data(settings, dict(version=1,height_percent=30,position_percent=40,gap=4,angle=-14,
+                                       corner_radius=32,border_width=4,border_color='#ffffff',directory=str(library)))
     app=start([str(BIN/'ballpaper'),'--layer','--directory',str(library)],env,'carousel')
     def mapped():
         _,w,h,pixels=frame();y=round(h*.28+h*.15);offset=(y*w+w//2)*3

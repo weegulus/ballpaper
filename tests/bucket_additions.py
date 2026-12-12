@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Exercise file-portal and Library additions without a second confirmation click."""
+from settings_io import read_data, write_data
 import json
 import os
 import subprocess as sp
@@ -14,9 +15,9 @@ env = dict(os.environ, XDG_RUNTIME_DIR=str(RUNTIME), XDG_CONFIG_HOME=str(ARTIFAC
 for key in ('WAYLAND_DISPLAY', 'DISPLAY', 'SWAYSOCK', 'NIRI_SOCKET', 'UMBRIEL_SOCKET',
             'HYPRLAND_INSTANCE_SIGNATURE', 'DBUS_SESSION_BUS_ADDRESS'):
     env.pop(key, None)
-config_path = ARTIFACTS/'config/ballpaper/buckets.json'
+config_path = ARTIFACTS/'config/ballpaper/buckets.toml'
 
-def config(): return json.loads(config_path.read_text())
+def config(): return read_data(config_path)
 def bucket(name): return next((b for b in config()['buckets'].values() if b['name'] == name), None)
 def keys(*args): sp.run(['wtype', '-s', '100', *args, '-s', '150'], env=env, check=True)
 def shot(name): sp.run(['grim', str(ARTIFACTS/(name+'.png'))], env=env, check=True)

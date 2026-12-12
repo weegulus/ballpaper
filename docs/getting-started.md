@@ -58,7 +58,7 @@ or **Colours**. These shortcuts also work:
 | F4 | Effects | Browse, import and preview image effects |
 | C | Colours | Hellwal palette generation and editing |
 | B | Buckets | Wallpaper collections and membership |
-| W | Wallhaven | Online SFW search and downloads |
+| W | Wallhaven | Discovery, searches, collections and account settings |
 
 Scroll long pages with the wheel, touchpad, scrollbar or Page Up/Down. The sidebar,
 page tabs and bottom actions stay in place. Use each settings page's **Save**
@@ -97,7 +97,9 @@ In a layer picker, choose departure and expansion independently and use
 and window reveal. The chosen wallpaper stays intact throughout. Wallpaper
 transitions play behind windows for automated swaps, and above the app for
 Library and Wallhaven selections before revealing your windows again.
-Configure them in **Schedule → Swap transition**. Each scheduled bucket supports
+Choose the app's effect through **Library / Wallhaven → Effect**. Its duration,
+direction and window-reveal timing save immediately, separately from
+**Schedule → Swap transition**. Each scheduled bucket supports
 a fixed interval or random range, entered as hours, minutes and seconds.
 **Import effect…** accepts custom JSON/GLSL files; see [custom effects](custom-effects.md).
 
@@ -114,6 +116,32 @@ for that image and selects it as your wallpaper without rewriting the image file
 
 See the [complete usage guide](../README.md) for individual layout controls,
 keyboard shortcuts, video playback and the command-line interface.
+
+## Explore Wallhaven
+
+**Wallhaven → Discover** offers Latest, Toplist, Random and Most favourited.
+**Match my display** sets a minimum resolution before opening Search. In
+**Search**, choose categories, ratings, colour, resolution, aspect ratio and
+sorting. SFW is the default. Name and save a search to reuse it from **Saved**.
+
+Results use the same gallery layouts, effect selector and apply controls as
+Library. **Details** shows wallpaper metadata, colours and tags, with **More like
+this**, uploader browsing, source links and **Add to bucket…**.
+
+Under **Collections**, enter a username or paste a Wallhaven collection URL.
+Public collections need no account. To browse your own private collections, use
+**Account** to enter your username and API key. Keys are stored in the desktop
+keyring; Ballpaper does not store your Wallhaven password. **Use account filters**
+copies your browsing preferences into Search. Wallhaven applies account blacklists
+to authenticated searches.
+
+Choose **Link to bucket…** on a collection or saved search, or begin with
+**Buckets → Link Wallhaven…**. This uses the existing bucket chooser and New bucket
+editor. Select how many wallpapers to keep (120 by default); the daemon refreshes
+the source hourly. Bucket cards show cached counts, refresh status, **Refresh**
+and **Unlink**. Downloads remain available offline and are kept when unlinked.
+Use the existing Schedule page to rotate the bucket. Collection edits and
+favouriting still happen on Wallhaven's website.
 
 ## Stop wallpapers
 

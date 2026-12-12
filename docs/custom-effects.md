@@ -74,8 +74,8 @@ bundled or imported cards. Removal does not change an existing desktop default
 or per-picker setting. Imported shader source is retained so those references
 keep working. Original import files are never edited or deleted.
 
-The library is stored in `$XDG_CONFIG_HOME/ballpaper/effects.json` (normally
-`~/.config/ballpaper/effects.json`). It contains the copied shader source and
+The library is stored in `$XDG_CONFIG_HOME/ballpaper/effects.toml` (normally
+`~/.config/ballpaper/effects.toml`). It contains the copied shader source and
 library membership. Importing the same name and source again restores the
 existing card without creating a duplicate. Changing the shader and importing
 it creates a separate effect, preserving the version already in use.

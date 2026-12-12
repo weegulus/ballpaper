@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Pixel-check real desktop blur regions in isolated Umbriel or nested Niri."""
+from settings_io import read_data, write_data
 import argparse
 import json
 import os
@@ -18,8 +19,8 @@ env=dict(os.environ,XDG_RUNTIME_DIR=str(RUNTIME),XDG_STATE_HOME=str(ARTIFACTS/'s
          BALLPAPER_SOCKET=str(RUNTIME/'ballpaper.sock'),DBUS_SYSTEM_BUS_ADDRESS='unix:path=/nonexistent')
 for key in ('WAYLAND_DISPLAY','DISPLAY','SWAYSOCK','NIRI_SOCKET','UMBRIEL_SOCKET','HYPRLAND_INSTANCE_SIGNATURE','DBUS_SESSION_BUS_ADDRESS'):env.pop(key,None)
 if 'BALLPAPER_TEST_BIN' in os.environ:env.pop('BALLPAPER_LIBRARY_ASSETS_DIR',None)
-settings=ARTIFACTS/'config/ballpaper/appearance.json';settings.parent.mkdir(parents=True)
-settings.write_text(json.dumps(dict(background_opacity=0,glass_buttons=True,frosting=50,sidebar_logo=0)))
+settings=ARTIFACTS/'config/ballpaper/appearance.toml';settings.parent.mkdir(parents=True)
+write_data(settings, dict(background_opacity=0,glass_buttons=True,frosting=50,sidebar_logo=0))
 def sockets():return {p.name for p in RUNTIME.glob('wayland-*') if p.is_socket()}
 def key(*keys):sp.run(['wtype','-s','100',*keys,'-s','150'],env=env,check=True)
 def screen(name=None):
@@ -144,7 +145,7 @@ window-rule {
         time.sleep(.6);screen('umbriel-backdrop')
         assert app.poll() is None,'Backdrop preset killed the client'
         effects=sp.check_output([str(args.umbriel),'effects','--json'],env=env,text=True)
-        (ARTIFACTS/'effects.json').write_text(effects)
+        (ARTIFACTS/'effects.toml').write_text(effects)
         assert 'ballpaper_glass' in effects and 'compiled' in effects,'Backdrop shader did not compile'
     key('-k','Escape','-k','Escape')
     wait_for(lambda:app.poll() is not None,'Client did not close')

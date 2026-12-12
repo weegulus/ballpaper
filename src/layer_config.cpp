@@ -1,3 +1,4 @@
+#include "settings.h"
 #include "layer_config.h"
 #include "theme.h"
 #include "transition_config.h"
@@ -9,7 +10,7 @@
 #include <fstream>
 namespace ballpaper {
 fs::path layerConfigPath() {
-  return configDirectory() / "layer.json";
+  return settingsPath("layer.toml");
 }
 void validateLayerConfig(const LayerConfig& c) {
   auto range = [](float value, float low, float high, const char* name) {
@@ -56,7 +57,7 @@ LayerConfig loadLayerConfig() {
   const auto path = layerConfigPath();
   if (!fs::exists(path)) return c;
   if (fs::file_size(path) > 65536) throw std::runtime_error("Layer settings file is too large");
-  std::ifstream input(path); const auto json = Json::parse(input);
+  const auto json = readSettings(path);
   if (json.value("version", 1) != 1) throw std::runtime_error("Unsupported layer settings version");
   c.height = json.value("height_percent", c.height); c.position = json.value("position_percent", c.position);
   c.gap = json.value("gap", c.gap); c.angle = json.value("angle", c.angle);
@@ -112,7 +113,7 @@ void saveLayerConfig(const LayerConfig& c) {
       {"departure_effect",s.departureEffect},{"departure_duration_ms",s.departureDuration},{"fullscreen_hold_ms",s.fullscreenHold},
       {"expansion_effect",s.expansionEffect},{"expansion_duration_ms",s.expansionDuration}};
   }
-  writeState(layerConfigPath(), {{"version", 1}, {"height_percent", c.height}, {"position_percent", c.position},
+  writeSettings(layerConfigPath(), {{"version", 1}, {"height_percent", c.height}, {"position_percent", c.position},
     {"gap", c.gap}, {"angle", c.angle}, {"corner_radius", c.radius}, {"border_width", c.borderWidth},
     {"border_color", c.borderColor}, {"border_theme_role",c.borderThemeRole}, {"directory", c.directory}, {"view", c.view}, {"layouts", layouts}});
 }

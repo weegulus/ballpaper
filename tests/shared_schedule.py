@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Shared scheduling uses one selection and persisted timer across two displays."""
+from settings_io import read_data, write_data
 import json
 import os
 import subprocess as sp
@@ -20,9 +21,9 @@ shared_context = '["schedule","all-outputs"]'
 outputs = ['HEADLESS-1', 'HEADLESS-2']
 
 def ctl(*args): return json.loads(sp.check_output([str(BIN/'ballpaperctl'), *map(str, args)], env=env))
-def config(): return json.loads((prefs/'buckets.json').read_text())
+def config(): return read_data(prefs/'buckets.toml')
 def status(): return {row['name']: row for row in ctl('status')['outputs']}
-def checkpoint(): return json.loads(state_path.read_text())['contexts'][shared_context]
+def checkpoint(): return read_data(state_path)['contexts'][shared_context]
 def paths():
     rows = status()
     if len(rows) != 2 or any(row['pending'] or row['error'] or not row['current'] for row in rows.values()): return None
@@ -34,7 +35,7 @@ def configure(low, high, order='shuffle'):
     data = config()
     data['buckets']['all'].update(interval_seconds=low, interval_max_seconds=high, rotation_enabled=True, order=order)
     temporary = prefs/'buckets.new'
-    temporary.write_text(json.dumps(data)); temporary.replace(prefs/'buckets.json')
+    write_data(temporary, data); temporary.replace(prefs/'buckets.toml')
 def shot(name): sp.run(['grim', '-o', 'HEADLESS-1', str(ARTIFACTS/(name+'.png'))], env=env, check=True)
 
 try:
@@ -42,7 +43,7 @@ try:
     colours = [(210, 40, 30), (30, 190, 70), (35, 80, 210)]
     for path, colour in zip(files, colours): png(path, 96, 64, lambda x, y, c=colour: c)
     prefs.mkdir(parents=True)
-    (prefs/'transitions.json').write_text(json.dumps(dict(effect='instant')))
+    write_data(prefs/'transitions.toml', dict(effect='instant'))
     conf = ARTIFACTS/'sway.conf'
     conf.write_text('output HEADLESS-1 mode 1280x800 pos 0 0\noutput HEADLESS-2 mode 800x600 pos 1280 0\nseat seat0 fallback true\nfocus_follows_mouse no\ndefault_border none\n')
     start(['sway', '-c', str(conf)], env, 'sway')

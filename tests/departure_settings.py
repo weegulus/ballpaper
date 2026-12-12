@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Save per-picker departures through the UI and verify their actual layer timings."""
+from settings_io import read_data, write_data
 import json
 import os
 import subprocess as sp
@@ -17,8 +18,8 @@ if 'BALLPAPER_TEST_BIN' in os.environ:
 views = ['slices', 'depth', 'wall', 'hex', 'sandy', 'hand', 'collection', 'fan']
 effects = ['spin', 'scatter', 'peel', 'lift', 'drop', 'unfold', 'fold', 'slide']
 choices = ['default', 'unfold', 'lift', 'drop', 'spin', 'scatter', 'fold', 'slide', 'peel']
-config = ARTIFACTS/'config/ballpaper/layer.json'
-settings = config.with_name('transitions.json')
+config = ARTIFACTS/'config/ballpaper/layer.toml'
+settings = config.with_name('transitions.toml')
 red, blue = (230, 40, 50), (35, 95, 210)
 
 def keys(*args):
@@ -29,7 +30,7 @@ def steps(key, count):
 
 def save():
     keys('-M', 'ctrl', 's', '-m', 'ctrl')
-    return json.loads(config.read_text())
+    return read_data(config)
 
 def ctl(*args):
     return json.loads(sp.check_output([str(BIN/'ballpaperctl'), *map(str, args)], env=env))
@@ -51,7 +52,7 @@ try:
     for i in range(12):
         png(LIBRARY/f'{i:02d}.png', 320, 180, lambda x, y, c=blue if i == 0 else red: c)
     settings.parent.mkdir(parents=True)
-    settings.write_text(json.dumps(dict(version=1, effect='instant', duration_ms=300, window_reveal_duration_ms=200)))
+    write_data(settings, dict(version=1, effect='instant', duration_ms=300, window_reveal_duration_ms=200))
     original_global = settings.read_bytes()
     conf = ARTIFACTS/'sway.conf'
     conf.write_text('output HEADLESS-1 mode 1440x1000\nseat seat0 fallback true\nfocus_follows_mouse no\nfor_window [app_id="ballpaper"] border none\n')
@@ -98,7 +99,7 @@ try:
         assert current() == str(LIBRARY/'00.png') and blue_area(frame()) > .98
         samples[view] = dict(effect=effects[i], elapsed=elapsed, expected=expected, frames=rows)
         print(view, effects[i], 'passed', flush=True)
-    (ARTIFACTS/'samples.json').write_text(json.dumps(samples))
+    write_data(ARTIFACTS/'samples.json', samples)
     # Reopening, resetting one picker and compact settings keep profiles separate.
     app = start([str(BIN/'ballpaper'), '--settings', '--view', 'hex', '--directory', str(LIBRARY)], env, 'reset-settings')
     time.sleep(.6); assert save()['layouts'] == previous['layouts']

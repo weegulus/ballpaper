@@ -6,6 +6,7 @@
 #include "video.h"
 #include "layout_style.h"
 #include "theme_targets.h"
+#include "wallhaven_sync.h"
 #include "core/deferred_call.h"
 #include <iostream>
 #include <map>
@@ -80,11 +81,12 @@ private:
   Server server;
   ThemeFollower themes;
   Workspaces workspaces;
+  WallhavenSync wallhavenSync;
   std::size_t workspacePollIndex=0;
   Json buckets=defaultBuckets();
   std::string bucketError;
   std::map<std::string,RotationSequence> sequences;
-  std::mt19937 intervalRandom{std::random_device{}()};
+  std::mt19937 intervalRandom{std::random_device{}()}, effectRandom{std::random_device{}()};
   long long nextConfigRead=0;
   static long long nowSeconds() {return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();}
   Json activeWorkspace(const std::string& output) const {
@@ -142,12 +144,13 @@ private:
       assignment["timed_rotation"]=true;assignment["workspace_key"]="";
       assignment["changed_at"]=!due && !force && saved.value("bucket","")==id && saved.value("assignment",Json::object()).value("path","")==path?changedAt:now;
       const auto requestId=++themeRequest;
+      const auto selectedTransition=chooseScheduledTransition(loadTransitionConfig(),effectRandom);
       for(const auto& output:outputs) {
         auto& slot=slots.at(output);slot.policy=policy;slot.retryAt=0;slot.restoring=false;
         try {
           if(slot.current.is_object() && slot.current.value("path","")==path && slot.current.value("mode","")==assignment.at("mode").get<std::string>()) {
             slot.themeRequest=0;complete(output,assignment);
-          } else apply(output,assignment,true,requestId);
+          } else apply(output,assignment,true,requestId,0,selectedTransition);
         }catch(const std::exception& e){slot.error=e.what();slot.pending=nullptr;slot.retryAt=now+10;slot.policy.clear();}
       }
     }catch(const std::exception& e) {
@@ -258,7 +261,11 @@ private:
     }
     runtime.textures.trimUnused();
   }
-  void apply(const std::string& outputName, const Json& assignment, bool present = true, std::uint64_t requestId = 0, int handoffDuration = 0) {
+  void apply(const std::string& outputName, Json assignment, bool present = true, std::uint64_t requestId = 0, int handoffDuration = 0, std::optional<TransitionConfig> scheduled = {}) {
+    if(present && assignment.value("automatic",false) && assignment.value("timed_rotation",false)) {
+      if(!scheduled)scheduled=chooseScheduledTransition(loadTransitionConfig(),effectRandom);
+      assignment["transition_effect"]=scheduled->effect;
+    }
     auto& slot = slots.at(outputName);
     slot.pendingVideo.reset();
     if (slot.background) slot.background->cancelPending();
@@ -284,7 +291,7 @@ private:
       } else {slot.error = "Could not decode image; previous wallpaper retained";slot.retryAt=nowSeconds()+10;if(assignment.value("automatic",false))slot.policy.clear();}
       DeferredCall::callLater([this] { runtime.textures.trimUnused(); });
     },assignment.value("picker", ""), !present?(handoffDuration?WallpaperPresentation::PickerHandoff:WallpaperPresentation::Immediate):
-      assignment.value("automatic",false)?(assignment.value("timed_rotation",false)?WallpaperPresentation::Background:WallpaperPresentation::WorkspaceArrival):WallpaperPresentation::Foreground, handoffDuration?handoffDuration:buckets.value("workspace_transition_ms",300));
+      assignment.value("automatic",false)?(assignment.value("timed_rotation",false)?WallpaperPresentation::Background:WallpaperPresentation::WorkspaceArrival):WallpaperPresentation::Foreground, handoffDuration?handoffDuration:buckets.value("workspace_transition_ms",300),scheduled);
   }
   void rememberAssignment(const Json& assignment) {
     if(assignment.contains("context")) {
@@ -315,6 +322,7 @@ private:
   Json handle(const Json& request) {
     if (!request.is_object()) return failure("Expected an object");
     const auto command = request.value("command", "");
+    if(command=="wallhaven")return {{"ok",true},{"linked_sources",true}};
     if(command=="workspaces")return {{"ok",true},{"enabled",workspaceWallpapersEnabled(buckets)},{"connected",workspaces.connected},{"error",workspaces.error},{"workspaces",workspaces.connected?workspaces.rows:Json::array()}};
     if(command=="rotation") {
       const auto action=request.at("action").get<std::string>(),target=request.value("output","*");

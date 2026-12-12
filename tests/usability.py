@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Exercise the shared navigation and scroll hit-testing in private Sway."""
+from settings_io import read_data, write_data
 import json
 import os
 import subprocess as sp
@@ -39,7 +40,7 @@ def shot(name):
 
 def save():
     keys('-M', 'ctrl', 's', '-m', 'ctrl')
-    return json.loads((ARTIFACTS/'config/ballpaper/layer.json').read_text())
+    return read_data(ARTIFACTS/'config/ballpaper/layer.toml')
 
 
 try:
@@ -76,14 +77,14 @@ try:
     move(450, 330); pointer('smooth 120'); shot('compact-appearance-bottom')
     # Frosting moves with its content; Save remains at the same screen position.
     click(477, 251); click(620, 500)
-    appearance = json.loads((ARTIFACTS/'config/ballpaper/appearance.json').read_text())
+    appearance = read_data(ARTIFACTS/'config/ballpaper/appearance.toml')
     assert appearance['frosting']==55, 'Scrolled appearance control was not clickable'
     click(75, 410); click(580, 250); shot('compact-effects')
     click(400, 166); shot('compact-effect-list-top')
     move(450, 330); pointer('wheel 100'); shot('compact-effect-list-bottom')
     click(580, 250)  # Last effect in the scrollable catalogue.
     click(620, 500)
-    effects = json.loads((ARTIFACTS/'config/ballpaper/transitions.json').read_text())
+    effects = read_data(ARTIFACTS/'config/ballpaper/transitions.toml')
     assert effects['effect'] == 'workspace-wipe', effects
     click(590, 98); shot('compact-window-reveal')
     click(75, 125); keys('-k', '3'); shot('compact-library')

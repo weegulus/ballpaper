@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Select wallpapers and manage collections through separate native UI pages."""
+from settings_io import read_data, write_data
 import json
 import os
 import subprocess as sp
@@ -11,7 +12,7 @@ env=dict(os.environ,XDG_RUNTIME_DIR=str(RUNTIME),XDG_CONFIG_HOME=str(ARTIFACTS/'
          WLR_BACKENDS='headless',WLR_HEADLESS_OUTPUTS='1',WLR_RENDERER=os.environ.get('WLR_RENDERER','gles2'),LIBGL_ALWAYS_SOFTWARE='1')
 for k in ('WAYLAND_DISPLAY','DISPLAY','SWAYSOCK','NIRI_SOCKET','UMBRIEL_SOCKET','DBUS_SESSION_BUS_ADDRESS'):env.pop(k,None)
 def keys(*args):sp.run(['wtype','-s','120',*args,'-s','150'],env=env,check=True)
-def config():return json.loads((ARTIFACTS/'config/ballpaper/buckets.json').read_text())
+def config():return read_data(ARTIFACTS/'config/ballpaper/buckets.toml')
 def bucket(name):return next((b for b in config()['buckets'].values() if b['name']==name),None)
 def pointer(command):
     driver.stdin.write(command+'\n');driver.stdin.flush();assert driver.stdout.readline().strip()=='ok';time.sleep(.15)

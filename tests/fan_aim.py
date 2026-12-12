@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Aim a narrow corner fan visually, then check the real layer and saved profile."""
+from settings_io import read_data, write_data
 import json, math, os, subprocess as sp, time
 from integration import ARTIFACTS, RUNTIME, LIBRARY, BIN, ROOT, png, start, stop, wait_for, processes, logs
 
@@ -8,7 +9,7 @@ env=dict(os.environ,XDG_RUNTIME_DIR=str(RUNTIME),XDG_CONFIG_HOME=str(ARTIFACTS/'
          WLR_BACKENDS='headless',WLR_HEADLESS_OUTPUTS='1',WLR_RENDERER='gles2',
          LIBGL_ALWAYS_SOFTWARE='1',BALLPAPER_SOCKET=str(RUNTIME/'ballpaper.sock'))
 for key in ('WAYLAND_DISPLAY','DISPLAY','SWAYSOCK'):env.pop(key,None)
-config=ARTIFACTS/'config/ballpaper/layer.json'
+config=ARTIFACTS/'config/ballpaper/layer.toml'
 green=(40,210,70)
 def keys(*args):sp.run(['wtype','-s','150',*args,'-s','100'],env=env,check=True)
 def point(command):
@@ -17,7 +18,7 @@ def move(x,y):point(f'move {x} {y} 1000 760')
 def click(x,y):move(x,y);point('click')
 def shot(name):sp.run(['grim','-o','HEADLESS-1',str(ARTIFACTS/(name+'.png'))],env=env,check=True)
 def save():
-    keys('-M','ctrl','s','-m','ctrl');return json.loads(config.read_text())['layouts']['fan']
+    keys('-M','ctrl','s','-m','ctrl');return read_data(config)['layouts']['fan']
 def pixel(x,y):
     raw=sp.check_output(['grim','-o','HEADLESS-1','-t','ppm','-'],env=env).split(b'\n',3)[3]
     return tuple(raw[(y*1000+x)*3:(y*1000+x)*3+3])

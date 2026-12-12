@@ -1,3 +1,4 @@
+#include "settings.h"
 #include "theme_targets.h"
 #include "noctalia_favorites.h"
 #include <algorithm>
@@ -97,19 +98,14 @@ std::string onColor(const std::string& background, const std::string& low, const
   return best;
 }
 }
-fs::path themeSettingsPath() { return configDirectory() / "theme.json"; }
+fs::path themeSettingsPath() { return settingsPath("theme.toml"); }
 Json themeSettingsJson(const ThemeSettings& settings) {
   return {{"version", 1}, {"targets", settings.targets}, {"follow_wallpaper", settings.followWallpaper}, {"style", settings.style},
           {"noctalia_saved_palettes", settings.noctaliaSavedPalettes}};
 }
 ThemeSettings loadThemeSettings() {
   ThemeSettings settings;
-  std::ifstream file(themeSettingsPath());
-  if (!file) {
-    if (fs::exists(themeSettingsPath())) throw std::runtime_error("Cannot read theme settings");
-    return settings;
-  }
-  const auto value = Json::parse(file);
+  const auto value = readSettings(themeSettingsPath());
   if (value.value("version", 1) != 1) throw std::runtime_error("Unsupported theme settings version");
   settings.targets = value.value("targets", settings.targets);
   settings.followWallpaper = value.value("follow_wallpaper", false);
@@ -120,7 +116,7 @@ ThemeSettings loadThemeSettings() {
 }
 void saveThemeSettings(const ThemeSettings& settings) {
   validateSettings(settings);
-  writeState(themeSettingsPath(), themeSettingsJson(settings));
+  writeSettings(themeSettingsPath(), themeSettingsJson(settings));
 }
 fs::path noctaliaPalettePath() {
   if (const auto* base = std::getenv("NOCTALIA_CONFIG_HOME"); base && *base)

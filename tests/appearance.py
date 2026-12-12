@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Real alpha compositing, glass interaction and persisted appearance in private Sway."""
+from settings_io import read_data, write_data
 import json
 import os
 import subprocess as sp
@@ -19,7 +20,7 @@ background = (40, 100, 180)
 png(LIBRARY/'blue.png',96,64,lambda x,y:background)
 config = ARTIFACTS/'sway.conf'
 config.write_text('output HEADLESS-1 mode 1440x1000\nseat seat0 fallback true\nfor_window [app_id="ballpaper"] border none\n')
-settings = ARTIFACTS/'config/ballpaper/appearance.json'
+settings = ARTIFACTS/'config/ballpaper/appearance.toml'
 
 def keys(*args):
     sp.run(['wtype','-s','150',*args,'-s','120'],env=env,check=True)
@@ -68,7 +69,7 @@ try:
         assert any(pixel(pixels,x,y)==(243,240,232) for y in range(25,58) for x in range(216,580)), 'Foreground text lost full opacity'
         screenshot('opacity-'+str(percent))
     keys(*sum((['-k','Left'] for _ in range(10)),[]),'-M','ctrl','s','-m','ctrl')
-    wait_for(lambda: settings.exists() and json.loads(settings.read_text())['background_opacity']==50,'Opacity not saved')
+    wait_for(lambda: settings.exists() and read_data(settings)['background_opacity']==50,'Opacity not saved')
     wait_for(lambda: opacity_matches(50),'Half opacity did not render')
     screenshot('glass-appearance')
     keys('g')
@@ -91,9 +92,9 @@ try:
     pointer('move 514 208 1440 1000');pointer('down')
     pointer('move 1112 208 1440 1000');pointer('up')
     wait_for(lambda: opacity_matches(75),'Opacity slider drag failed')
-    assert json.loads(settings.read_text())['background_opacity']==50,'Preview unexpectedly saved'
+    assert read_data(settings)['background_opacity']==50,'Preview unexpectedly saved'
     keys('-M','ctrl','s','-m','ctrl')
-    wait_for(lambda: json.loads(settings.read_text())['background_opacity']==75,'Slider value not saved')
+    wait_for(lambda: read_data(settings)['background_opacity']==75,'Slider value not saved')
     keys('-k','Home')
     wait_for(lambda: opacity_matches(0),'Zero opacity preview failed')
     # Sway has no client blur protocol. Frosting should add a readable tint to
@@ -114,7 +115,7 @@ try:
     keys('-k','F3')
     pointer('move 813 372 1440 1000');pointer('down');pointer('up')
     keys('-M','ctrl','s','-m','ctrl')
-    wait_for(lambda: json.loads(settings.read_text())['frosting']==50,'Frosting slider/save failed')
+    wait_for(lambda: read_data(settings)['frosting']==50,'Frosting slider/save failed')
     # Check the minimum supported window size separately from the fullscreen screenshots.
     sp.run(['swaymsg','[app_id="ballpaper"] fullscreen disable, floating enable, resize set width 720 px height 540 px'],env=env,stdout=sp.DEVNULL,check=True)
     time.sleep(.3);screenshot('compact-appearance')

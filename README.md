@@ -46,7 +46,7 @@ Layer picker opens a library of eight illustrated layouts. Choose one to drag it
 position, band height, card size or angle on a miniature screen. Explanations
 accompany the remaining controls; **Fine controls** exposes exact numeric values.
 Colours has **Palette** and **Theme targets** tabs; Effects has **My effects** and **Edit effect** tabs.
-Library and Wallhaven have shared effect and **Window reveal** dropdowns beside the view selector. **My effects** is a searchable library with hover
+Library and Wallhaven share an **Effect** selector beside the view selector, with their own effect, timing and window-reveal settings. These are independent of Schedule. **My effects** is a searchable library with hover
 previews; **Add effects** restores removed cards, and **Import effect…** adds
 custom JSON/GLSL transitions. See [custom effects](docs/custom-effects.md).
 
@@ -66,7 +66,7 @@ interchangeable views:
 
 Choose from the **View** menu, use **1–8**, or press **G/Tab** to cycle. Switching keeps the
 selected wallpaper, search and display target. The last view is saved in
-`~/.config/ballpaper/picker.json`. `ballpaper --view depth` chooses a view on launch;
+`~/.config/ballpaper/picker.toml`. `ballpaper --view depth` chooses a view on launch;
 other IDs are `slices`, `wall` (or `grid`), `hex`, `sandy`, `hand`, `collection`, `fan`.
 
 Hover or use arrows/wheel to browse; **Z/X** also move left/right. **Click/Enter** applies. **Space** or Preview
@@ -161,9 +161,11 @@ colour**, then **Save** the layout.
 | Fan | Spread, aim angle, wallpaper count, gap, screen edge, four focus distances, centre opening |
 
 Choose the effect, duration and direction under **Schedule → Swap transition**
-to configure scheduled wallpaper rotation. Manual choices apply directly; swap transitions
-are reserved for automated changes. Workspace arrivals retain their separate
-background fade.
+to configure scheduled wallpaper rotation. **Library / Wallhaven → Effect**
+chooses a separate transition for selections made in the app, including built-in
+and imported wallpaper effects. Its effect, duration, direction and window-reveal
+timing save immediately and persist across layouts and restarts. Workspace arrivals
+retain their separate background fade.
 
 Layer pickers use two independent choices from the Effects library:
 **Departure** moves the other pieces away and **Expansion** grows the selected
@@ -249,8 +251,8 @@ reversing the wheel discards pending movement in the old direction.
 thumbnails while browsing. An empty/unreadable library reports an error in the
 terminal. The regular window remains available for search, Wallhaven and colours.
 
-Settings are stored in `$XDG_CONFIG_HOME/ballpaper/layer.json` (normally
-`~/.config/ballpaper/layer.json`). They are read on each launch; existing open layers
+Settings are stored in `$XDG_CONFIG_HOME/ballpaper/layer.toml` (normally
+`~/.config/ballpaper/layer.toml`). They are read on each launch; existing open layers
 keep their current settings. `--directory` overrides the saved library for that
 invocation. Defaults preserve the original full-height, gapless, straight slices.
 
@@ -373,7 +375,9 @@ ballpaperctl rotation next DP-1
 
 CLI bucket edits work without the daemon; run `ballpaperd` to apply assignments and
 timers. Position-based CLI selection requires its live Umbriel workspace inventory.
-The app and CLI share `buckets.json`; edits are atomic and locked against concurrent
+All Ballpaper preferences use TOML. Legacy JSON settings migrate on first use,
+with `.json.migrated` backups retained and existing TOML taking precedence.
+The app and CLI share `buckets.toml`; edits are atomic and locked against concurrent
 writers. Missing files are skipped without erasing their saved memberships.
 
 ### Glass and app transparency
@@ -458,7 +462,7 @@ Changes preview live; **Save** (Ctrl+S) keeps them and **Revert** restores the
 last save. Backgrounds start at 75% opacity. Cards, menus and search fields use
 the same opacity without accumulating extra tint where surfaces overlap. Text, colour swatches and gallery
 images stay opaque; glass buttons transmit the backdrop. Settings live in
-`$XDG_CONFIG_HOME/ballpaper/appearance.json`. These controls affect the main app,
+`$XDG_CONFIG_HOME/ballpaper/appearance.toml`. These controls affect the main app,
 not wallpaper rendering or the wallpaper-only selector layer.
 
 ### Launch from a hotkey
@@ -553,18 +557,24 @@ references migrate to Crossfade; the duplicate Workspace wipe migrates to Wipe.
 Their saved timing is retained. All effects render within Ballpaper.
 
 **Save** (Ctrl+S) stores the desktop default in
-`$XDG_CONFIG_HOME/ballpaper/transitions.json`. **Revert** restores the last save;
+`$XDG_CONFIG_HOME/ballpaper/transitions.toml`. Schedule also offers a random effect
+from all enabled wallpaper effects or a custom set. Random choices use each effect’s
+default timing and direction; shared displays receive the same effect. **Revert** restores the last save;
 **Reset** previews the original 300 ms crossfade. Previewing and saving never
 apply a wallpaper or start desktop rotation. The preview hold time is only for
 the app. Automatic rotation reads the saved effect, direction and duration
 without a daemon restart and animates behind open windows. Library and Wallhaven
-selections play the saved transition above the app, then reveal your windows.
+selections use their own **Effect** settings from
+`$XDG_CONFIG_HOME/ballpaper/library-transitions.toml`, play above the app, then
+reveal your windows. Neither action changes the other's saved settings.
 `ballpaperctl apply` installs directly without playing a swap effect.
 
-In **Library / Wallhaven → Window reveal**, set **Fade duration** (100–5000 ms,
-default 900 ms) for the layer picker. The fade starts after departure, expansion,
-fullscreen hold and wallpaper installation. **Reset window timing** restores
-the default. Effects previews stay inside the app.
+In **Library / Wallhaven → Effect**, **Window reveal starts** chooses when the
+app returns during the transition (0–100%, default 70%). **Window fade duration**
+controls that reveal (100–5000 ms, default 900 ms). **Reset window timing** restores
+these two defaults without changing the selected effect. The separate **Layer
+picker fade** applies after departure, expansion, fullscreen hold and wallpaper
+installation in `--layer`. Effects previews stay inside the app.
 
 The app preview and desktop use the same native GPU renderer. This first set
 supports image-to-image transitions; videos are excluded from the effect
@@ -579,8 +589,12 @@ preview, and image/video handoffs retain their existing cut behaviour.
 - Local MP4, MKV, WebM, MOV and M4V video through supervised **mpvpaper/libmpv**;
   looping, thumbnails, per-display pause/resume, mute and volume. Videos start
   muted. Image/video handoffs do not yet crossfade.
-- Wallhaven SFW search, paged results, thumbnail caching and full-resolution
-  downloads to the chosen library's `Wallhaven/` directory. Each download has a
+- Wallhaven discovery, filters, saved searches, public/private collections and
+  keyring-backed accounts. Collections and searches can supply linked buckets,
+  refreshed hourly with offline retention. SFW is the default. Results use the
+  existing gallery, effects and bucket controls; Details offers tags, related
+  wallpapers and uploader browsing. Full-resolution downloads go to the chosen
+  library's `Wallhaven/` directory. Each download has a
   `.source.json` companion containing its source links. Wallpaper artwork retains
   its original rights; it is not covered by Ballpaper's MIT licence.
 - Hellwal generation with comfort, classic, neon and monochrome styles, 16
@@ -686,7 +700,7 @@ Generation runs in the background and newer successful selections supersede olde
 work. A single apply to several displays generates one palette; separate applies
 use the most recently requested wallpaper that succeeds. Videos use a still frame.
 
-Targets and follow preferences persist in `~/.config/ballpaper/theme.json` and are
+Targets and follow preferences persist in `~/.config/ballpaper/theme.toml` and are
 off by default. The automatic style is saved separately from the palette editor.
 Automatic updates publish the new colours to the shared saved palette, so **Apply
 now** uses the latest wallpaper's colours even if the editor was already open.
@@ -741,7 +755,7 @@ The control socket is private to the user and keyed by `WAYLAND_DISPLAY` under
 ## Build without Nix
 
 Ballpaper uses C++23, Meson, Ninja, Wayland/EGL/GLES, Cairo/Pango,
-FreeType/HarfBuzz/Fontconfig, GLib/GIO, xkbcommon, libwebp, libcurl,
+FreeType/HarfBuzz/Fontconfig, GLib/GIO, xkbcommon, libwebp, libcurl, libsecret,
 nlohmann/json and stb (including `stb_image_resize2.h`). Install the Wayland
 scanner and protocol development files too. These are not GTK or Qt widgets.
 

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Private Wayland test for picker libraries, visual placement and custom effects."""
+from settings_io import read_data, write_data
 import json
 import os
 import subprocess as sp
@@ -20,7 +21,7 @@ def click(x,y):move(x,y);point('click')
 def shot(name):
     time.sleep(.2);sp.run(['grim','-o','HEADLESS-1',str(ARTIFACTS/(name+'.png'))],env=env,check=True)
 def save_layer():
-    keys('-M','ctrl','s','-m','ctrl');return json.loads((settings/'layer.json').read_text())
+    keys('-M','ctrl','s','-m','ctrl');return read_data(settings/'layer.toml')
 def ctl(*args):return json.loads(sp.check_output([str(BIN/'ballpaperctl'),*map(str,args)],env=env))
 def settled(path):
     row=ctl('status')['outputs'][0];return not row['pending'] and row['current'] and row['current']['path']==str(path)
@@ -54,27 +55,27 @@ try:
     keys('-k','F4');shot('effect-library')
     keys('-M','ctrl','f','-m','ctrl','crossfade','-k','Return');shot('effect-search')
     click(350,250);keys('-M','ctrl','s','-m','ctrl')
-    assert json.loads((settings/'transitions.json').read_text())['effect']=='crossfade'
+    assert read_data(settings/'transitions.toml')['effect']=='crossfade'
     click(280,98)
     move(400,250);time.sleep(.4);shot('effect-hover-preview')
-    click(540,383);library=json.loads((settings/'effects.json').read_text());assert 'instant' in library['hidden']
+    click(540,383);library=read_data(settings/'effects.toml');assert 'instant' in library['hidden']
     click(270,145);shot('effect-add');click(540,383)
-    assert 'instant' not in json.loads((settings/'effects.json').read_text())['hidden']
+    assert 'instant' not in read_data(settings/'effects.toml')['hidden']
     # Leaving the import form must release its text input for the folder editor.
     click(890,145);keys('-M','ctrl','l','-m','ctrl',str(LIBRARY),'-k','Return')
     keys('-k','F4');time.sleep(.3)
     # Shader compile failure must leave the library unchanged and the UI usable.
     invalid=ARTIFACTS/'invalid.glsl';invalid.write_text('vec4 transition(vec2 p) { THIS_IS_NOT_GLSL; }')
-    before=(settings/'effects.json').read_bytes()
+    before=(settings/'effects.toml').read_bytes()
     click(890,145);keys(str(invalid),'-k','Return');shot('effect-import-error')
-    assert app.poll() is None and (settings/'effects.json').read_bytes()==before
+    assert app.poll() is None and (settings/'effects.toml').read_bytes()==before
     custom=ARTIFACTS/'custom.json'
-    custom.write_text(json.dumps(dict(format='ballpaper-effect',version=1,name='Test curtain',description='A test effect with a green centre stage.',duration_ms=2000,
-         shader='vec4 transition(vec2 p) { return vec4(0.0, 1.0, 0.0, 1.0); }')))
+    write_data(custom, dict(format='ballpaper-effect',version=1,name='Test curtain',description='A test effect with a green centre stage.',duration_ms=2000,
+         shader='vec4 transition(vec2 p) { return vec4(0.0, 1.0, 0.0, 1.0); }'))
     keys('-M','ctrl','a','-m','ctrl',str(custom),'-k','Return');shot('effect-imported-editor')
     keys('-M','ctrl','s','-m','ctrl')
-    saved=json.loads((settings/'transitions.json').read_text());effect_id=saved['effect'];assert effect_id.startswith('custom-'),saved
-    library=json.loads((settings/'effects.json').read_text());assert library['custom'][0]['name']=='Test curtain'
+    saved=read_data(settings/'transitions.toml');effect_id=saved['effect'];assert effect_id.startswith('custom-'),saved
+    library=read_data(settings/'effects.toml');assert library['custom'][0]['name']=='Test curtain'
     # Apply through the daemon; a screenshot must contain the imported shader's output.
     start([str(BIN/'ballpaperd')],env,'daemon');wait_for(lambda:(RUNTIME/'ballpaper.sock').exists(),'Daemon failed')
     ctl('apply',red);wait_for(lambda:settled(red),'First wallpaper did not apply')
@@ -89,10 +90,10 @@ try:
     click(280,98);move(700,450);point('wheel 100');shot('effect-custom-in-library')
     # At the bottom, the single custom tile is the left card in the last row.
     click(540,625)
-    library=json.loads((settings/'effects.json').read_text());assert effect_id in library['hidden'],library['hidden']
-    assert json.loads((settings/'transitions.json').read_text())['effect']==effect_id
+    library=read_data(settings/'effects.toml');assert effect_id in library['hidden'],library['hidden']
+    assert read_data(settings/'transitions.toml')['effect']==effect_id
     click(270,145);click(540,383)
-    assert effect_id not in json.loads((settings/'effects.json').read_text())['hidden']
+    assert effect_id not in read_data(settings/'effects.toml')['hidden']
     # Minimum-size layouts: the editor and libraries still scroll with fixed actions.
     sp.run(['swaymsg','[app_id="ballpaper"] floating enable, resize set width 720 px height 540 px, move position 0 px 0 px'],env=env,check=True,stdout=sp.DEVNULL)
     keys('-k','F2');shot('compact-picker-library');keys('-k','8');shot('compact-placement-top')
@@ -100,9 +101,9 @@ try:
     keys('-k','F4');shot('compact-effect-library');keys('-k','Page_Down');shot('compact-effect-library-scrolled')
     stop(app)
     app=start([str(BIN/'ballpaper'),'--effects','--directory',str(LIBRARY)],env,'reopened');time.sleep(.7)
-    assert json.loads((settings/'transitions.json').read_text())['effect']==effect_id
+    assert read_data(settings/'transitions.toml')['effect']==effect_id
     keys('-k','Return','-M','ctrl','s','-m','ctrl')
-    assert json.loads((settings/'transitions.json').read_text())['effect']==effect_id
+    assert read_data(settings/'transitions.toml')['effect']==effect_id
     shot('effect-reopened');print(json.dumps(dict(result='passed',artifacts=str(ARTIFACTS))),flush=True)
 finally:
     for process in reversed(processes):stop(process)

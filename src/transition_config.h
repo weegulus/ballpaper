@@ -3,6 +3,7 @@
 #include "effect_catalog.h"
 #include <array>
 #include <string_view>
+#include <random>
 namespace ballpaper {
 inline bool isStudioTransition(std::string_view id) {
   const auto* e=builtinEffect(id);return e && e->renderer==EffectRenderer::Studio;
@@ -32,12 +33,16 @@ struct TransitionConfig {
   std::string effect = "crossfade", direction = "left";
   int duration = 300, interval = 3000; // Milliseconds; interval is the settled preview dwell.
   int revealStart = 70, revealDuration = 900; // Percent of effect duration, then fade milliseconds.
-  std::string shader; // Resolved at load/configure time; never stored in transitions.json.
+  std::string shader; // Resolved at load/configure time; never stored in settings.
+  std::string selection = "fixed"; // Schedule only: fixed, random, or set.
+  std::vector<std::string> effects;
   bool operator==(const TransitionConfig&) const = default;
 };
-fs::path transitionConfigPath();
+enum class TransitionUse { Schedule, Library };
+fs::path transitionConfigPath(TransitionUse use = TransitionUse::Schedule);
 void validateTransitionConfig(const TransitionConfig& config);
 TransitionConfig resolveTransitionConfig(TransitionConfig);
-TransitionConfig loadTransitionConfig();
-void saveTransitionConfig(const TransitionConfig& config);
+TransitionConfig loadTransitionConfig(TransitionUse use = TransitionUse::Schedule);
+void saveTransitionConfig(const TransitionConfig& config, TransitionUse use = TransitionUse::Schedule);
+TransitionConfig chooseScheduledTransition(const TransitionConfig&, std::mt19937&);
 }

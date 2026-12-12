@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Check shared effects with legacy picker overrides and layer restoration."""
+from settings_io import read_data, write_data
 import argparse,json,os,subprocess as sp,time
 from pathlib import Path
 from integration import ARTIFACTS,RUNTIME,LIBRARY,BIN,ROOT,png,start,stop,wait_for,processes,logs
@@ -10,7 +11,7 @@ env=dict(os.environ,XDG_RUNTIME_DIR=str(RUNTIME),XDG_STATE_HOME=str(ARTIFACTS/'s
 for k in ('WAYLAND_DISPLAY','DISPLAY','SWAYSOCK','NIRI_SOCKET','UMBRIEL_SOCKET','HYPRLAND_INSTANCE_SIGNATURE','DBUS_SESSION_BUS_ADDRESS'):env.pop(k,None)
 if 'BALLPAPER_TEST_BIN' in os.environ:env.pop('BALLPAPER_LIBRARY_ASSETS_DIR',None)
 views=['slices','depth','wall','hex','sandy','hand','collection']
-config=ARTIFACTS/'config/ballpaper/layer.json'
+config=ARTIFACTS/'config/ballpaper/layer.toml'
 def keys(*args):sp.run(['wtype','-s','100',*args,'-s','100'],env=env,check=True)
 def shot(name):sp.run(['grim','-o',output,str(ARTIFACTS/(name+'.png'))],env=env,check=True)
 def ctl(*cmd):return json.loads(sp.check_output([str(BIN/'ballpaperctl'),*map(str,cmd)],env=env))
@@ -21,9 +22,9 @@ try:
     colors=[(230,40,50),(35,95,210)]
     for i,c in enumerate(colors):png(LIBRARY/f'{i:02d}-wallpaper.png',160,100,lambda x,y,c=c:c)
     config.parent.mkdir(parents=True)
-    config.write_text(json.dumps(dict(version=1,view='slices',directory=str(LIBRARY))))
-    global_effect=ARTIFACTS/'config/ballpaper/transitions.json'
-    global_effect.write_text(json.dumps(dict(version=1,effect='instant',direction='left',duration_ms=300,preview_interval_ms=3000)))
+    write_data(config, dict(version=1,view='slices',directory=str(LIBRARY)))
+    global_effect=ARTIFACTS/'config/ballpaper/transitions.toml'
+    write_data(global_effect, dict(version=1,effect='instant',direction='left',duration_ms=300,preview_interval_ms=3000))
     original_global=global_effect.read_bytes()
     conf=ARTIFACTS/'sway.conf';conf.write_text('output HEADLESS-1 mode 1440x1000\nseat seat0 fallback true\nfor_window [app_id="ballpaper"] border none\n')
     if args.umbriel:
@@ -42,8 +43,8 @@ try:
     daemon=start([str(BIN/'ballpaperd')],env,'daemon');wait_for(lambda:(RUNTIME/'ballpaper.sock').exists(),'Daemon failed')
     if args.niri:output=wait_for(lambda:ctl('status')['outputs'][0]['name'],'Missing Niri output')
     # Legacy per-layout app effects must not override the shared Library setting.
-    config.write_text(json.dumps(dict(version=1,view='slices',directory=str(LIBRARY),
-        layouts={view:dict(transition='slat-turn',transition_duration_ms=3400) for view in views})))
+    write_data(config, dict(version=1,view='slices',directory=str(LIBRARY),
+        layouts={view:dict(transition='slat-turn',transition_duration_ms=3400) for view in views}))
     ctl('apply',LIBRARY/'00-wallpaper.png','--output',output);wait_for(lambda:current()==str(LIBRARY/'00-wallpaper.png'),'Baseline failed');time.sleep(.3)
     app=start([str(BIN/'ballpaper'),'--layer','--view','wall','--output',output],env,'wall-apply');time.sleep(.7)
     keys('-k','Right','-k','Return')
@@ -70,9 +71,9 @@ try:
         data=sp.check_output(['grim','-o',output,'-t','ppm','-'],env=env).split(b'\n',3)[3]
         return tuple(data[(500*1440+720)*3:(500*1440+720)*3+3])==colors[1]
     for effect in ('sunlit-arcade','slat-turn','photo-cutout'):
-        settings=json.loads(config.read_text())
+        settings=read_data(config)
         settings['layouts']['hand'].update(transition=effect,transition_duration_ms=1000)
-        config.write_text(json.dumps(settings))
+        write_data(config, settings)
         ctl('apply',LIBRARY/'00-wallpaper.png','--output',output)
         wait_for(lambda:current()==str(LIBRARY/'00-wallpaper.png'),'Studio baseline failed')
         app=start([str(BIN/'ballpaper'),'--layer','--view','hand','--output',output],env,effect+'-layer')

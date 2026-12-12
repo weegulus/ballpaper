@@ -28,8 +28,8 @@ blur_h = custom_target('background-effect-header', input: blur_xml, output: 'ext
 blur_c = custom_target('background-effect-code', input: blur_xml, output: 'ext-background-effect-code.c', depends: blur_h,
   command: [scanner, 'private-code', '@INPUT@', '@OUTPUT@'])
 
-common_deps = [dependency('nlohmann_json'), dependency('tomlplusplus'), dependency('threads'), dependency('libcurl')]
-common = static_library('ballpaper-common', 'src/model.cpp', 'src/ipc.cpp', 'src/process.cpp', 'src/theme.cpp', 'src/theme_targets.cpp', 'src/noctalia_favorites.cpp', 'src/image_adjustments.cpp', 'src/app_palette.cpp', 'src/colour_picker.cpp', 'src/layer_config.cpp', 'src/appearance.cpp', 'src/buckets.cpp', 'src/workspaces.cpp', 'src/transition_config.cpp', 'src/effect_library.cpp', 'src/online.cpp',
+common_deps = [dependency('nlohmann_json'), dependency('tomlplusplus'), dependency('threads'), dependency('libcurl'), dependency('libsecret-1')]
+common = static_library('ballpaper-common', 'src/model.cpp', 'src/ipc.cpp', 'src/process.cpp', 'src/theme.cpp', 'src/theme_targets.cpp', 'src/noctalia_favorites.cpp', 'src/image_adjustments.cpp', 'src/app_palette.cpp', 'src/colour_picker.cpp', 'src/layer_config.cpp', 'src/appearance.cpp', 'src/buckets.cpp', 'src/workspaces.cpp', 'src/transition_config.cpp', 'src/effect_library.cpp', 'src/online.cpp', 'src/settings.cpp', 'src/wallhaven_api.cpp', 'src/wallhaven_sync.cpp', 'src/wallhaven_keyring.cpp',
   dependencies: common_deps, include_directories: include_directories('src'))
 common_dep = declare_dependency(link_with: common, dependencies: common_deps,
   include_directories: include_directories('src'))
@@ -69,6 +69,8 @@ executable('ballpaperd', ['src/daemon.cpp', 'src/background.cpp', 'src/video.cpp
 executable('ballpaperctl', 'src/control.cpp', dependencies: common_dep, install: true)
 executable('ballpaper-helper', 'src/helper.cpp', install: true)
 test('model-and-ipc', executable('model-test', 'tests/model_test.cpp', dependencies: common_dep))
+test('settings-migration', executable('settings-test', 'tests/settings_test.cpp', dependencies: common_dep))
+test('wallhaven', executable('wallhaven-test', 'tests/wallhaven_test.cpp', dependencies: common_dep))
 test('raster-decoder', executable('decoder-test', 'tests/decoder_test.cpp', dependencies: native_dep))
 test('helpers-palettes-providers', executable('core-test', 'tests/core_test.cpp', dependencies: common_dep))
 test('theme-targets', executable('theme-targets-test', 'tests/theme_targets_test.cpp', dependencies: common_dep))

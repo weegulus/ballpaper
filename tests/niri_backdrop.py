@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Verify the documented single-provider backdrop configuration in nested Niri."""
+from settings_io import read_data, write_data
 import argparse
 import json
 import os
@@ -31,7 +32,7 @@ try:
     env['WAYLAND_DISPLAY']=wait_for(lambda:next(iter(sockets()-before),None),'No Niri')
     env['NIRI_SOCKET']=str(wait_for(lambda:next(RUNTIME.glob('niri.*.sock'),None),'No Niri IPC'))
     prefs=ARTIFACTS/'config/ballpaper';prefs.mkdir(parents=True)
-    (prefs/'transitions.json').write_text(json.dumps(dict(effect='instant')))
+    write_data(prefs/'transitions.toml', dict(effect='instant'))
     for name,color in [('red',(220,40,30)),('blue',(30,70,220))]:png(LIBRARY/(name+'.png'),96,64,lambda x,y,c=color:c)
     start([str(BIN/'ballpaperd')],env,'daemon');wait_for(lambda:(RUNTIME/'ballpaper.sock').exists(),'No daemon')
     ctl('apply',LIBRARY/'red.png');wait_for(lambda:corner()==(220,40,30),'Wallpaper missing')

@@ -1,3 +1,4 @@
+#include "settings.h"
 #include "appearance.h"
 #include "layer_config.h"
 #include <cmath>
@@ -14,12 +15,12 @@ void validate(const Appearance& a) {
     throw std::runtime_error("Background opacity must be between 0 and 100 percent");
 }
 }
-fs::path appearancePath() { return layerConfigPath().parent_path() / "appearance.json"; }
+fs::path appearancePath() { return settingsPath("appearance.toml"); }
 Appearance loadAppearance() {
   const auto path = appearancePath();
   if (!fs::exists(path)) return {};
   if (fs::file_size(path) > 65536) throw std::runtime_error("Appearance settings file is too large");
-  std::ifstream input(path); const auto data = Json::parse(input);
+  const auto data = readSettings(path);
   if (data.value("version", 1) != 1) throw std::runtime_error("Unsupported appearance settings version");
   Appearance a{data.value("background_opacity", 75.0F), data.value("glass_buttons", true),
     data.value("frosting", 50.0F), data.value("colour_source",std::string("builtin")),
@@ -27,7 +28,7 @@ Appearance loadAppearance() {
   validate(a); return a;
 }
 void saveAppearance(const Appearance& a) {
-  validate(a); writeState(appearancePath(), {{"version", 1}, {"background_opacity", a.opacity}, {"glass_buttons", a.glassButtons},
+  validate(a); writeSettings(appearancePath(), {{"version", 1}, {"background_opacity", a.opacity}, {"glass_buttons", a.glassButtons},
     {"frosting", a.frosting}, {"colour_source",a.colourSource}, {"sidebar_logo", a.sidebarLogo}});
 }
 }

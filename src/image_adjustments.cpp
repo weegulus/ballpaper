@@ -1,3 +1,4 @@
+#include "settings.h"
 #include "image_adjustments.h"
 #include "colour_picker.h"
 #include <algorithm>
@@ -8,10 +9,10 @@
 namespace ballpaper {
 namespace {
 fs::path sourcePath(const fs::path& path) { return fs::weakly_canonical(fs::absolute(path)); }
-fs::path settingsPath(const fs::path& source) {
+fs::path adjustmentSettingsPath(const fs::path& source) {
   std::uint64_t hash = 14695981039346656037ULL;
   for (unsigned char c : sourcePath(source).string()) { hash ^= c; hash *= 1099511628211ULL; }
-  return configDirectory() / "image-adjustments" / (std::to_string(hash) + ".json");
+  return settingsPath(fs::path("image-adjustments") / (std::to_string(hash) + ".toml"));
 }
 HsvColour hsv(float r, float g, float b) {
   const float high = std::max({r,g,b}), low = std::min({r,g,b}), delta = high-low;
@@ -33,21 +34,17 @@ ImageAdjustments parseImageAdjustments(const Json& data) {
   validate(result); return result;
 }
 ImageAdjustments loadImageAdjustments(const fs::path& source) {
-  const auto path = settingsPath(source);
-  std::ifstream input(path);
-  if (!input) {
-    if (fs::exists(path)) throw std::runtime_error("Cannot read image adjustments");
-    return {};
-  }
-  if (fs::file_size(path) > 65536) throw std::runtime_error("Image adjustments file is too large");
-  const auto data = Json::parse(input);
+  const auto path = adjustmentSettingsPath(source);
+  if (!fs::exists(path)) return {};
+  if (fs::file_size(path)>65536)throw std::runtime_error("Image adjustments file is too large");
+  const auto data = readSettings(path);
   if (data.at("version") != 1 || data.at("source") != sourcePath(source).string())
     throw std::runtime_error("Invalid image adjustments file");
   return parseImageAdjustments(data.at("adjustments"));
 }
 void saveImageAdjustments(const fs::path& source, const ImageAdjustments& settings) {
   if (isVideo(source)) throw std::runtime_error("Image adjustments support still images only");
-  writeState(settingsPath(source), {{"version",1},{"source",sourcePath(source).string()},{"adjustments",imageAdjustmentsJson(settings)}});
+  writeSettings(adjustmentSettingsPath(source), {{"version",1},{"source",sourcePath(source).string()},{"adjustments",imageAdjustmentsJson(settings)}});
 }
 void adjustImagePixels(std::span<std::uint8_t> rgba, const ImageAdjustments& settings) {
   validate(settings);

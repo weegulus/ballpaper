@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
 """Choose both picker animation roles through the unified effect library."""
+from settings_io import read_data, write_data
 import json,os,subprocess as sp,time
 from integration import ARTIFACTS,RUNTIME,LIBRARY,BIN,png,start,stop,wait_for,processes,logs
 
 env=dict(os.environ,XDG_RUNTIME_DIR=str(RUNTIME),XDG_CONFIG_HOME=str(ARTIFACTS/'config'),XDG_STATE_HOME=str(ARTIFACTS/'state'),XDG_CACHE_HOME=str(ARTIFACTS/'cache'),WLR_BACKENDS='headless',WLR_HEADLESS_OUTPUTS='1',WLR_RENDERER='gles2',BALLPAPER_SOCKET=str(RUNTIME/'ballpaper.sock'),DBUS_SYSTEM_BUS_ADDRESS='unix:path=/nonexistent')
 for key in ('WAYLAND_DISPLAY','DISPLAY','SWAYSOCK','NIRI_SOCKET','UMBRIEL_SOCKET','HYPRLAND_INSTANCE_SIGNATURE','DBUS_SESSION_BUS_ADDRESS'):env.pop(key,None)
-config=ARTIFACTS/'config/ballpaper/layer.json';config.parent.mkdir(parents=True)
+config=ARTIFACTS/'config/ballpaper/layer.toml';config.parent.mkdir(parents=True)
 def keys(*args):sp.run(['wtype','-s','65',*args,'-s','45'],env=env,check=True)
 def shot(name):sp.run(['grim','-o','HEADLESS-1',str(ARTIFACTS/(name+'.png'))],env=env,check=True)
 try:
     for i in range(4):png(LIBRARY/f'{i}.png',200,120,lambda x,y,i=i:(30+i*40,90,180))
-    config.write_text(json.dumps(dict(version=1,view='slices',directory=str(LIBRARY))))
+    write_data(config, dict(version=1,view='slices',directory=str(LIBRARY)))
     conf=ARTIFACTS/'sway.conf';conf.write_text('output HEADLESS-1 mode 1024x768\nseat seat0 fallback true\nfocus_follows_mouse no\nfor_window [app_id="ballpaper"] border none\n')
     start(['sway','-c',str(conf)],env,'sway')
     env['WAYLAND_DISPLAY']=wait_for(lambda:next((p.name for p in RUNTIME.glob('wayland-*') if p.is_socket()),None),'Compositor failed')
@@ -31,14 +32,14 @@ try:
         time.sleep(1) # A new role may compile its preview shaders before accepting input.
         keys('-M','ctrl','f','-m','ctrl',query,'-k','Return');time.sleep(.2);shot(field+'-library')
         click(350,250);keys('-M','ctrl','s','-m','ctrl')
-        wait_for(lambda:json.loads(config.read_text())['layouts']['slices'].get(field)==expected,'Role assignment failed: '+field)
+        wait_for(lambda:read_data(config)['layouts']['slices'].get(field)==expected,'Role assignment failed: '+field)
         keys('-k','Up','-k','Down')
-    saved=json.loads(config.read_text())
+    saved=read_data(config)
     assert saved['layouts']['slices']['departure_effect']=='scatter' and saved['layouts']['slices']['expansion_effect']=='slat-turn','Assigning one role overwrote the other'
     assert 'selection_effect' not in saved['layouts']['slices'],'Retired picker transition was saved'
     click(500,142);time.sleep(.55);shot('combined-preview')
     keys('-k','Escape');time.sleep(.15)
-    assert json.loads(config.read_text())==saved,'Preview altered settings'
+    assert read_data(config)==saved,'Preview altered settings'
     keys('-k','F4');time.sleep(.2)
     click(900,188);keys('-k','Down','-k','Down','-k','Down','-k','Return')
     keys('-M','ctrl','f','-m','ctrl','spinning slats','-k','Return');point('move 350 250 1024 768');time.sleep(.35);shot('expansion-library-preview')

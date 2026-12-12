@@ -1,20 +1,24 @@
 # Configuration
 
-Ballpaper stores preferences per user and honours the XDG base directories.
+Ballpaper stores preferences in TOML per user and honours the XDG base directories.
 Prefer the app's settings pages to editing files while it is running.
 
 ## Files and directories
 
 | Default location | Purpose |
 | --- | --- |
-| `~/.config/ballpaper/buckets.json` | Overlapping buckets, active bucket, rotation intervals/order and workspace assignments |
-| `~/.config/ballpaper/picker.json` | Last main-picker view |
-| `~/.config/ballpaper/layer.json` | Selector layouts and saved library |
-| `~/.config/ballpaper/appearance.json` | App glass, blur, opacity and colour source |
+| `~/.config/ballpaper/buckets.toml` | Overlapping buckets, active bucket, rotation intervals/order and workspace assignments |
+| `~/.config/ballpaper/picker.toml` | Last main-picker view |
+| `~/.config/ballpaper/wallhaven.toml` | Wallhaven username, filters and saved searches; API keys are kept in the desktop keyring |
+| `~/.config/ballpaper/layer.toml` | Selector layouts and saved library |
+| `~/.config/ballpaper/effects.toml` | Imported effect definitions and hidden effects |
+| `~/.config/ballpaper/image-adjustments/*.toml` | Saved adjustments for each image |
+| `~/.config/ballpaper/appearance.toml` | App glass, blur, opacity and colour source |
 | `~/.config/ballpaper/noctalia-ui.template.json` | Input template registered with native Noctalia |
 | `~/.config/ballpaper/noctalia-ui.json` | Incoming resolved Noctalia application colours |
-| `~/.config/ballpaper/transitions.json` | Image effects and reveal timing |
-| `~/.config/ballpaper/theme.json` | Enabled theme targets, automatic updates and Hellwal style |
+| `~/.config/ballpaper/transitions.toml` | Scheduled image transitions and layer-picker fade timing |
+| `~/.config/ballpaper/library-transitions.toml` | Library/Wallhaven effect, duration, direction and window-reveal timing |
+| `~/.config/ballpaper/theme.toml` | Enabled theme targets, automatic updates and Hellwal style |
 | `~/.config/noctalia/palettes/ballpaper.json` | Generated Noctalia dark/light and terminal palette |
 | `~/.local/state/ballpaper/state.json` | Wallpaper assignments, workspace history and rotation pause state |
 | `~/.local/state/ballpaper/palette.json` | Light and dark colour palettes |
@@ -23,6 +27,20 @@ Prefer the app's settings pages to editing files while it is running.
 Override the roots with `XDG_CONFIG_HOME`, `XDG_STATE_HOME` and `XDG_CACHE_HOME`.
 The control socket is private to your user and keyed by `WAYLAND_DISPLAY` under
 `XDG_RUNTIME_DIR`; `BALLPAPER_SOCKET` overrides it for isolated testing.
+
+## Migration from JSON settings
+
+Each preference file migrates automatically when first used. Ballpaper writes the
+TOML file atomically with owner-only permissions and retains the original as
+`<name>.json.migrated`. Existing TOML takes precedence, including when it has a
+syntax error: Ballpaper reports the error instead of loading stale JSON. Invalid
+legacy files remain untouched. Migration also covers nested image adjustments,
+workspace assignments, folder and Wallhaven bucket sources, and imported shaders.
+
+Deleting a TOML file resets that preference; migration backups are never loaded.
+The JSON files still listed above are runtime state or Noctalia exchange data,
+not Ballpaper preferences. API responses, IPC and effect import packages retain
+their established formats. API keys stay in the desktop keyring.
 
 ## Desktop shortcuts
 
@@ -36,7 +54,7 @@ invocation. Run `ballpaper --help` for accepted options.
 
 ## Picker animation
 
-Each layout in `layer.json` has independent `departure_effect` and
+Each layout in `layer.toml` has independent `departure_effect` and
 `expansion_effect` settings. Departure moves the unselected pieces away;
 expansion grows the selected shape. Both start together, using
 `departure_duration_ms` and `expansion_duration_ms` respectively. The
@@ -51,11 +69,28 @@ Legacy `selection_effect` and `selection_duration_ms` fields are ignored and
 omitted on the next save.
 
 Wallpaper transitions play behind application windows for automatic rotation.
-Library and Wallhaven selections play the saved transition above the app, then
-reveal your windows. Command-line choices install directly;
-workspace arrivals retain their separate background fade. Configure the saved
-effect through **Schedule → Swap transition**, with previews in **Effects**. **Window reveal → Fade duration**
-controls how the layer picker brings windows back after its fullscreen hold.
+Library and Wallhaven selections play their own saved transition above the app,
+then reveal your windows. Choose it through **Library / Wallhaven → Effect**;
+all built-in and imported wallpaper effects are available. Effect, duration,
+direction, reveal start and fade duration save immediately in
+`library-transitions.toml`. Missing Library settings use the default Crossfade,
+independently of the schedule. Command-line choices install directly;
+workspace arrivals retain their separate background fade. Configure scheduled
+effects through **Schedule**, with previews in **Effects**. Choose:
+
+- **Fixed effect** for one effect with your chosen duration and direction.
+- **Random effect · all enabled** to draw from enabled wallpaper effects in **Effects**.
+- **Random effect · my set** to check the effects you want in the rotation.
+
+Random choices use each effect's default duration and direction, exclude Instant,
+and may repeat. A custom set must contain at least one effect; explicitly selected
+hidden effects remain eligible. Imported effects are supported. If every effect
+in a set has been removed, rotation falls back to Crossfade. **Same wallpaper on
+all displays** uses one effect choice for all displays in that swap. Library and
+workspace-arrival effects remain independent.
+
+The separate **Layer picker fade** control in the Library effect panel controls
+how the layer picker brings windows back after its fullscreen hold.
 Removed effects migrate to Crossfade; the former Workspace Wipe migrates to Wipe.
 
 ## Colours and templates
@@ -120,7 +155,7 @@ Thumbnail caches regenerate. Update compositor rules to match app ID `ballpaper`
 to use workspace assignments and wallpaper history. Disabling keeps the current
 wallpaper across workspaces on each display, preserves saved assignments, and
 leaves normal rotation running. The setting is `workspace_wallpapers_enabled` in
-`buckets.json`; missing values also mean off. Script it with
+`buckets.toml`; missing values also mean off. Script it with
 `ballpaperctl workspaces enable` or `ballpaperctl workspaces disable`.
 
 Workspaces from previous sessions remain listed while they have a saved wallpaper

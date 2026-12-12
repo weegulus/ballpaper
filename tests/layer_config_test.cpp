@@ -1,3 +1,4 @@
+#include "settings.h"
 #include "layer_config.h"
 #include <cmath>
 #include <cstdlib>
@@ -44,13 +45,13 @@ int main() {
       && fanConfig.layouts[7].fanGap==6 && fanConfig.layouts[7].fanX==-20
       && fanConfig.layouts[7].fanY==135 && fanConfig.layouts[7].fanOpening==15 && fanConfig.layouts[7].fanRotation==37,"Fan settings did not round trip");
     require(fanConfig.layouts[5].angle==110 && fanConfig.layouts[5].edge=="left","Fan settings changed Hand");
-    auto legacy=Json::parse(std::ifstream(layerConfigPath()));
+    auto legacy=readSettings(layerConfigPath());
     legacy["layouts"]["fan"].erase("fan_spread_degrees");legacy["layouts"]["fan"].erase("fan_gap_px");
     legacy["layouts"]["fan"].erase("fan_opening_percent");
     legacy["layouts"]["fan"].erase("fan_rotation_degrees");legacy["layouts"]["fan"]["edge"]="right";
     legacy["layouts"]["fan"]["top_width_percent"]=0;legacy["layouts"]["fan"]["bottom_width_percent"]=0;
     legacy["layouts"]["fan"]["fan_radius_percent"]=100;legacy["layouts"]["fan"]["angle"]=0;
-    writeState(layerConfigPath(),legacy);const auto migrated=loadLayerConfig().layouts[7];
+    writeSettings(layerConfigPath(),legacy);const auto migrated=loadLayerConfig().layouts[7];
     require(migrated.fanSpread==360 && migrated.fanGap==0 && migrated.fanOpening==0
       && migrated.fanX==-20 && migrated.fanY==135 && migrated.fanRotation==0 && fanDirectionDegrees(migrated)==270,"Legacy Fan did not retain its focus and orientation");
     fan.fanSpread=0;bool invalidSpread=false;
@@ -69,17 +70,17 @@ int main() {
       && departures.layouts[i].fullscreenHold==c.layouts[i].fullscreenHold,"Departure settings did not round trip independently");
     require(departures.layouts[0].expansionEffect=="unfold"
       && departures.layouts[0].expansionDuration==1700,"Independent composition lost on save");
-    auto old=Json::parse(std::ifstream(layerConfigPath()));
+    auto old=readSettings(layerConfigPath());
     old["layouts"]["slices"]["selection_effect"]="ghostly-tear";
     old["layouts"]["slices"]["selection_duration_ms"]=15000;
     for(const auto* view:{"depth","hand"})for(const auto* key:{"departure_effect","departure_duration_ms","fullscreen_hold_ms"})old["layouts"][view].erase(key);
     old["layouts"]["hand"]["transition"]="sunlit-arcade";old["layouts"]["hand"]["transition_duration_ms"]=3400;
-    writeState(layerConfigPath().parent_path()/"transitions.json",{{"version",1},{"duration_ms",4500}});
-    writeState(layerConfigPath(),old);const auto paced=loadLayerConfig();
+    writeSettings(settingsPath("transitions.toml"),{{"version",1},{"duration_ms",4500}});
+    writeSettings(layerConfigPath(),old);const auto paced=loadLayerConfig();
     require(paced.layouts[1].departureDuration==4500 && paced.layouts[5].departureDuration==3400
       && paced.layouts[1].departureEffect=="default" && paced.layouts[5].fullscreenHold==300,"Legacy departure pacing lost");
     saveLayerConfig(paced);
-    const auto cleaned=Json::parse(std::ifstream(layerConfigPath()));
+    const auto cleaned=readSettings(layerConfigPath());
     require(!cleaned["layouts"]["slices"].contains("selection_effect")
       && !cleaned["layouts"]["slices"].contains("selection_duration_ms")
       && paced.layouts[0].expansionEffect=="unfold" && paced.layouts[0].expansionDuration==1700,
@@ -87,7 +88,7 @@ int main() {
     require(!cleaned["layouts"]["hand"].contains("transition")
       && !cleaned["layouts"]["hand"].contains("transition_duration_ms"),"Obsolete app overrides were saved again");
     require(paced.layouts[0].departureDuration==500 && paced.layouts[0].fullscreenHold==0,"Explicit duration was clamped to an old effect");
-    fs::remove(layerConfigPath().parent_path()/"transitions.json");
+    fs::remove(settingsPath("transitions.toml"));
     auto rejectDeparture=[&](const LayerConfig& value){bool rejected=false;try{saveLayerConfig(value);}catch(...){rejected=true;}require(rejected,"Invalid departure accepted");};
     auto invalid=c;invalid.layouts[0].departureEffect="unknown";rejectDeparture(invalid);
     invalid=c;invalid.layouts[0].expansionEffect="ghostly-tear";rejectDeparture(invalid);

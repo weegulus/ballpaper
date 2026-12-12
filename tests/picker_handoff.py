@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """The actual desktop must blend under a transparent picker, never cut at handoff."""
+from settings_io import read_data, write_data
 import json, os, socket, subprocess as sp, time
 from integration import ARTIFACTS, RUNTIME, LIBRARY, BIN, png, start, stop, wait_for, processes, logs
 
@@ -31,7 +32,7 @@ def collect(done,inspect=None):
         if inspect:inspect(elapsed,data)
         if done():break
         time.sleep(.02)
-    if not done():(ARTIFACTS/'stalled-samples.json').write_text(json.dumps(samples))
+    if not done():write_data(ARTIFACTS/'stalled-samples.json', samples)
     assert done(),('Handoff did not complete',status())
     return samples
 def smooth(samples,require_blend=True):
@@ -42,7 +43,7 @@ def smooth(samples,require_blend=True):
 
 try:
     for i in range(8):png(LIBRARY/f'{i:02d}.png',320,180,lambda x,y,c=blue if i==0 else red:c)
-    (settings/'transitions.json').write_text(json.dumps(dict(version=1,effect='instant')))
+    write_data(settings/'transitions.toml', dict(version=1,effect='instant'))
     conf=ARTIFACTS/'sway.conf';conf.write_text('output HEADLESS-1 mode 1024x768\nseat seat0 fallback true\nfor_window [app_id="ballpaper"] border none\n')
     start(['sway','-c',str(conf)],env,'sway')
     env['WAYLAND_DISPLAY']=wait_for(lambda:next((p.name for p in RUNTIME.glob('wayland-*') if p.is_socket()),None),'Compositor failed')
@@ -53,12 +54,12 @@ try:
     assert request(command='apply',path=str(LIBRARY/'00.png'),picker='slices',present=False,handoff_ms=800)['ok']
     samples=collect(lambda:status()['pending'] is None)
     smooth(samples);assert corner()==blue,'Acknowledged handoff before desktop settled'
-    (ARTIFACTS/'background-samples.json').write_text(json.dumps(samples))
+    write_data(ARTIFACTS/'background-samples.json', samples)
     # Reproduce the recording: equal expansion/crossfade durations and a hold.
     baseline()
-    (settings/'layer.json').write_text(json.dumps(dict(version=1,view='slices',directory=str(LIBRARY),layouts=dict(slices=dict(
+    write_data(settings/'layer.toml', dict(version=1,view='slices',directory=str(LIBRARY),layouts=dict(slices=dict(
         departure_effect='spin',departure_duration_ms=1200,expansion_effect='slat-turn',expansion_duration_ms=1600,
-        selection_effect='crossfade',selection_duration_ms=1600,fullscreen_hold_ms=700)))))
+        selection_effect='crossfade',selection_duration_ms=1600,fullscreen_hold_ms=700))))
     app=start([str(BIN/'ballpaper'),'--layer','--view','slices','--directory',str(LIBRARY)],env,'picker')
     time.sleep(.6);sp.run(['wtype','-s','100','-k','Return','-s','50'],env=env,check=True)
     selected=[]
@@ -69,8 +70,8 @@ try:
     assert settling and all(c[2]>180 and c[0]<75 for c in settling),('Slats faded before their image settled',selected)
     tail=[c for t,c in selected if t>1.5]
     assert all(c[2]>180 and c[0]<75 for c in tail),('Settled image faded out and returned during handoff',selected)
-    (ARTIFACTS/'picker-samples.json').write_text(json.dumps(samples))
-    (ARTIFACTS/'selected-image-samples.json').write_text(json.dumps(selected))
+    write_data(ARTIFACTS/'picker-samples.json', samples)
+    write_data(ARTIFACTS/'selected-image-samples.json', selected)
     # A fully occluded background must still finish and acknowledge the handoff.
     window=start([str(BIN/'ballpaper'),'--settings'],env,'opaque-window');time.sleep(.8)
     sp.run(['swaymsg','[app_id="ballpaper"] opacity 1'],env=env,check=True,stdout=sp.DEVNULL)

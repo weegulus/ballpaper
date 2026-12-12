@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Exercise native sliders, keyboard-accessible dropdowns and preview sizing."""
+from settings_io import read_data, write_data
 import json
 import os
 import subprocess as sp
@@ -18,7 +19,7 @@ def click(x,y):move(x,y);pointer('click')
 def shot(name):sp.run(['grim',str(ARTIFACTS/(name+'.png'))],env=env,check=True)
 def save():
     keys('-M','ctrl','s','-m','ctrl')
-    return json.loads((ARTIFACTS/'config/ballpaper/layer.json').read_text())['layouts']['depth']
+    return read_data(ARTIFACTS/'config/ballpaper/layer.toml')['layouts']['depth']
 def bottom():move(900,500);pointer('wheel 100')
 try:
     for i in range(8):png(LIBRARY/f'{i}.png',96,64,lambda x,y,i=i:((i*30+x)%256,(y*3)%256,140))

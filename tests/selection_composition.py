@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Picker expansion stays intact despite legacy selection transitions."""
+from settings_io import read_data, write_data
 import argparse, json, os, subprocess as sp, time
 from pathlib import Path
 from integration import ARTIFACTS, RUNTIME, LIBRARY, BIN, ROOT, png, start, stop, wait_for, processes, logs
@@ -32,10 +33,10 @@ def frame(name=None):
 def coverage(data,color):
     return sum(tuple(data[i:i+3])==color for i in range(0,len(data),3*29))/len(range(0,len(data),3*29))
 def configure(view,effect,expansion='unfold',duration=1400):
-    (settings/'layer.json').write_text(json.dumps(dict(version=1,view=view,directory=str(LIBRARY),
+    write_data(settings/'layer.toml', dict(version=1,view=view,directory=str(LIBRARY),
         layouts={view:dict(departure_effect='scatter',departure_duration_ms=700,
             expansion_effect=expansion,expansion_duration_ms=duration,selection_effect=effect,
-            selection_duration_ms=duration,fullscreen_hold_ms=500)})))
+            selection_duration_ms=duration,fullscreen_hold_ms=500)}))
 def launch(view,name):
     app=start([str(BIN/'ballpaper'),'--layer','--view',view,'--directory',str(LIBRARY)],env,name)
     time.sleep(.55)
@@ -51,7 +52,7 @@ try:
     env['WAYLAND_DISPLAY']=wait_for(lambda:next((p.name for p in RUNTIME.glob('wayland-*') if p.is_socket()),None),'Compositor failed')
     env['SWAYSOCK']=str(next(RUNTIME.glob('sway-ipc.*.sock')))
     daemon=start([str(BIN/'ballpaperd')],env,'daemon');wait_for(lambda:(RUNTIME/'ballpaper.sock').exists(),'Service failed')
-    (settings/'transitions.json').write_text(json.dumps(dict(version=1,effect='instant',window_reveal_duration_ms=400)))
+    write_data(settings/'transitions.toml', dict(version=1,effect='instant',window_reveal_duration_ms=400))
     ctl('apply',LIBRARY/'01.png');wait_for(lambda:current()==str(LIBRARY/'01.png'),'Initial wallpaper failed')
     window=start([str(BIN/'ballpaper'),'--effects','--directory',str(window_library)],env,'underlying-window')
     time.sleep(1);keys('-k','Return','-k','F11')
@@ -62,7 +63,7 @@ try:
     cases += [('slices','ghostly-tear','unfold'),('fan','ghostly-tear','unfold'),
               ('slices','none','slat-turn'),('slices','workspace-glitch-phase','slat-turn'),('wall','ghostly-tear','slat-turn'),
               ('slices','workspace-transation-vhs-ripple','scatter')]
-    community=json.loads((ROOT/'data/transitions/community/catalog.json').read_text())
+    community=read_data(ROOT/'data/transitions/community/catalog.json')
     covered={effect for _,effect,_ in cases}
     cases += [('slices',row['id'],'unfold') for row in community if row['id'] not in covered | {'workspace-dust-cloud'}]
     cases += [('slices',effect,'unfold') for effect in ('crossfade','wipe','dissolve')]
@@ -99,9 +100,9 @@ try:
     for view,departure,expansion in [('slices',2800,900),('fan',2800,900),('slices',700,2800)]:
         name=f'{view}-timing-{departure}-{expansion}'
         configure(view,'ghostly-tear',duration=expansion)
-        config=json.loads((settings/'layer.json').read_text())
+        config=read_data(settings/'layer.toml')
         config['layouts'][view]['departure_duration_ms']=departure
-        (settings/'layer.json').write_text(json.dumps(config))
+        write_data(settings/'layer.toml', config)
         app=launch(view,name);keys('-k','Return');begin=time.monotonic();rows=[]
         while app.poll() is None and time.monotonic()-begin<5:
             elapsed=time.monotonic()-begin;data=frame()
@@ -141,7 +142,7 @@ try:
     assert coverage(frame(),green)<.05,'Preview test is still looking at the underlying window'
     assert current()==str(LIBRARY/'01.png'),'Preview changed wallpaper'
     stop(app);stop(pointer)
-    (ARTIFACTS/'selection-results.json').write_text(json.dumps(results,indent=2))
+    write_data(ARTIFACTS/'selection-results.json', results, indent=2)
     # Rendering failures can otherwise silently take the fallback path.
     for log in logs:log.flush()
     for path in ARTIFACTS.glob('*.log'):

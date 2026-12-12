@@ -34,7 +34,7 @@ class Background {
 public:
   Background(Runtime& runtime, wl_output* output);
   ~Background();
-  void apply(const std::string& path, const std::string& mode, std::function<void(bool)> completion, const std::string& picker = {}, WallpaperPresentation presentation = WallpaperPresentation::Foreground, int workspaceDuration = 300);
+  void apply(const std::string& path, const std::string& mode, std::function<void(bool)> completion, const std::string& picker = {}, WallpaperPresentation presentation = WallpaperPresentation::Foreground, int workspaceDuration = 300, const std::optional<TransitionConfig>& scheduled = {});
   void cancelPending();
   bool running() const { return surface.isRunning(); }
 private:

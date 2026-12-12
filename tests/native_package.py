@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Exercise the installed package and its assets in a fresh distro container."""
+from settings_io import read_data, write_data
 import json
 import os
 from pathlib import Path
@@ -20,7 +21,7 @@ try:
     env['SWAYSOCK']=wait_for(lambda:next((str(p) for p in RUNTIME.glob('sway-ipc.*.sock') if p.is_socket()),None),'Sway IPC failed')
     wallpaper=LIBRARY/'test.png';png(wallpaper,64,64,lambda x,y:(40,100,180))
     settings=Path(env['XDG_CONFIG_HOME'])/'ballpaper';settings.mkdir(parents=True)
-    (settings/'transitions.json').write_text(json.dumps(dict(effect='instant')))
+    write_data(settings/'transitions.toml', dict(effect='instant'))
     start([str(BIN/'ballpaperd')],env,'daemon');wait_for(lambda:(RUNTIME/'ballpaper.sock').exists(),'Daemon failed')
     sp.run([str(BIN/'ballpaperctl'),'apply',str(wallpaper)],env=env,check=True)
     def applied():

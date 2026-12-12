@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Real Noctalia -> Ballpaper colours, isolated from the user's desktop/config."""
+from settings_io import read_data, write_data
 import json
 import os
 from pathlib import Path
@@ -16,7 +17,7 @@ env=dict(os.environ,HOME=str(ARTIFACTS),XDG_RUNTIME_DIR=str(RUNTIME),XDG_CONFIG_
          NOCTALIA_DATA_HOME=str(ARTIFACTS/'data'),WLR_BACKENDS='headless',WLR_HEADLESS_OUTPUTS='1',
          WLR_RENDERER='gles2',LIBGL_ALWAYS_SOFTWARE='1',DBUS_SYSTEM_BUS_ADDRESS='unix:path=/nonexistent')
 for key in ('WAYLAND_DISPLAY','DISPLAY','DBUS_SESSION_BUS_ADDRESS','SWAYSOCK','NIRI_SOCKET','UMBRIEL_SOCKET','HYPRLAND_INSTANCE_SIGNATURE'):env.pop(key,None)
-settings=Path(env['XDG_CONFIG_HOME'])/'ballpaper/appearance.json'
+settings=Path(env['XDG_CONFIG_HOME'])/'ballpaper/appearance.toml'
 palette=settings.parent/'noctalia-ui.json'
 def keys(*args):sp.run(['wtype','-s','150',*args,'-s','150'],env=env,check=True)
 def msg(*args):return sp.check_output([noctalia,'msg',*args],env=env,text=True).strip()
@@ -28,7 +29,7 @@ def pixel(frame,x,y):
     w,p=frame;return tuple(p[(y*w+x)*3:(y*w+x)*3+3])
 def rgb(hex):return tuple(bytes.fromhex(hex[1:]))
 def matches():
-    colors=json.loads(palette.read_text())['colors'];frame=screen()
+    colors=read_data(palette)['colors'];frame=screen()
     return pixel(frame,30,40)==rgb(colors['primary']) and pixel(frame,1100,850)==rgb(colors['surface'])
 def shot(name):sp.run(['grim',str(ARTIFACTS/(name+'.png'))],env=env,check=True)
 try:
@@ -47,7 +48,7 @@ try:
     msg('bar-hide')
     original_scheme=msg('color-scheme-get')
     settings.parent.mkdir(parents=True)
-    settings.write_text(json.dumps(dict(background_opacity=100,glass_buttons=False)))
+    write_data(settings, dict(background_opacity=100,glass_buttons=False))
     app=start([str(BIN/'ballpaper'),'--appearance','--directory',str(LIBRARY)],env,'app');time.sleep(.8)
     # The same source control available by pointer also has a keyboard shortcut.
     keys('c')
@@ -56,13 +57,13 @@ try:
     assert msg('color-scheme-get')==original_scheme,'Following changed the shell palette'
     assert not (shell_config/'palettes/ballpaper.json').exists(),'Following exported a palette to Noctalia'
     keys('-M','ctrl','s','-m','ctrl')
-    assert json.loads(settings.read_text())['colour_source']=='noctalia'
+    assert read_data(settings)['colour_source']=='noctalia'
     shot('noctalia-dark')
     # Apps can use light colours while the shell itself remains dark.
     msg('theme-mode-set','light')
-    wait_for(lambda:json.loads(palette.read_text())['mode']=='light','Noctalia did not update exported mode')
+    wait_for(lambda:read_data(palette)['mode']=='light','Noctalia did not update exported mode')
     wait_for(matches,'App did not follow light colours');shot('noctalia-light')
-    colors=json.loads(palette.read_text())['colors'];frame=screen()
+    colors=read_data(palette)['colors'];frame=screen()
     assert any(pixel(frame,x,y)==rgb(colors['on_surface']) for y in range(28,58) for x in range(216,430)),'Foreground ignored Noctalia text colour'
     assert pixel(frame,1380,957)==rgb(colors['primary']),'Selected flat button ignored accent'
     keys('g');time.sleep(.3);shot('noctalia-light-glass')
@@ -70,11 +71,11 @@ try:
     # A different palette in the same mode must also refresh the open app.
     old_primary=colors['primary']
     msg('color-scheme-set','builtin','Catppuccin')
-    wait_for(lambda:json.loads(palette.read_text())['colors']['primary']!=old_primary,'Same-mode palette did not export')
+    wait_for(lambda:read_data(palette)['colors']['primary']!=old_primary,'Same-mode palette did not export')
     wait_for(matches,'App ignored a same-mode palette change')
-    assert json.loads(palette.read_text())['mode']=='light'
+    assert read_data(palette)['mode']=='light'
     msg('color-scheme-set','builtin','Noctalia')
-    wait_for(lambda:json.loads(palette.read_text())['colors']['primary']==old_primary,'Original palette did not return')
+    wait_for(lambda:read_data(palette)['colors']['primary']==old_primary,'Original palette did not return')
     wait_for(matches,'App did not return to original palette')
     # Corrupt/deleted writes retain the last complete palette until a valid export returns.
     palette.write_text('{partial');time.sleep(1.3)
@@ -87,7 +88,7 @@ try:
     app=start([str(BIN/'ballpaper'),'--appearance','--directory',str(LIBRARY)],env,'reopened')
     wait_for(matches,'Noctalia source did not persist')
     keys('c');wait_for(lambda:pixel(screen(),30,40)==(234,197,155),'Built-in did not restore colours')
-    keys('-M','ctrl','s','-m','ctrl');assert json.loads(settings.read_text())['colour_source']=='builtin'
+    keys('-M','ctrl','s','-m','ctrl');assert read_data(settings)['colour_source']=='builtin'
     msg('theme-mode-set','dark');time.sleep(1.4)
     assert pixel(screen(),30,40)==(234,197,155),'Built-in followed incoming palette'
     keys('c');wait_for(matches,'Reselecting Noctalia did not refresh')

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Fan hover stays still; keyboard/wheel rotate; click and Enter apply the visible image."""
+from settings_io import read_data, write_data
 import argparse,json,math,os,subprocess as sp,time
 from pathlib import Path
 from integration import ARTIFACTS,RUNTIME,LIBRARY,BIN,ROOT,png,start,stop,wait_for,processes,logs
@@ -23,8 +24,8 @@ def close(app):keys('-k','Escape');wait_for(lambda:app.poll() is not None,'App d
 try:
     for i in range(16):png(LIBRARY/f'{i:02d}.png',320,200,lambda x,y,i=i:(40+(i*47)%190,40+(i*29)%190,40+(i*71)%190))
     config=ARTIFACTS/'config/ballpaper';config.mkdir(parents=True)
-    (config/'layer.json').write_text(json.dumps({'version':1,'view':'fan','directory':str(LIBRARY)}))
-    (config/'transitions.json').write_text(json.dumps({'version':1,'effect':'instant'}))
+    write_data(config/'layer.toml', {'version':1,'view':'fan','directory':str(LIBRARY)})
+    write_data(config/'transitions.toml', {'version':1,'effect':'instant'})
     conf=ARTIFACTS/'compositor.conf'
     if args.umbriel:
         conf.write_text('[general]\nxwayland=false\nshow_cheatsheet=false\nautostart=[]\n[output.HEADLESS-1]\nmode="1440x1000"\n[animation]\nenabled=false\n')
