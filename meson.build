@@ -118,6 +118,9 @@ test('webp-pixel-equivalence', find_program('python3'),
   args: files('tests/webp_equivalence.py') + [webp_pixels, webp_reference], timeout: 120)
 test('webp-private-linkage', find_program('python3'),
   args: files('scripts/ci/check-webp.py') + [webp_pixels])
+test('webp-isa-flags', find_program('python3'),
+  args: files('tests/webp_isa_flags.py') + [webp_project.get_variable('webp_compile_commands')],
+  depends: webp_pixels)
 test('desktop-thumbnails', executable('desktop-thumbnails-test', 'tests/desktop_thumbnails_test.cpp', dependencies: native_dep))
 test('thumbnail-warmer', executable('thumbnail-warmer-test', 'tests/thumbnail_warmer_test.cpp', dependencies: native_dep))
 test('background-targets', executable('background-targets-test', 'tests/background_targets_test.cpp', dependencies: native_dep), depends: ballpaper_helper)

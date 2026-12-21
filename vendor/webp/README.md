@@ -11,7 +11,9 @@ private even when FFmpeg brings in a separate system libwebp.
 - Licence: BSD-3-Clause; retain and install the complete COPYING and PATENTS notices.
 
 `subprojects/libwebp.wrap` verifies the offline archive in `packagefiles` and
-applies the patch before CMake configuration. `meson.build` here exposes the static
+applies the patch before CMake configuration. A small Meson overlay invokes the
+upstream CMake build directly, preserving its per-source SIMD compiler flags;
+the CMake target importer must not be used because it merges those flags. `meson.build` here exposes the static
 libraries through Meson's dependency overrides, including the optional UI codec
 pack. Nix, Debian, RPM and Arch builds use `--wrap-mode=nodownload`. CMake and patch
 are build tools, not application runtime dependencies.

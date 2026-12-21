@@ -47,7 +47,16 @@ if [[ "$format" == arch ]]; then
     for executable in ballpaper ballpaperd ballpaperctl; do
         qemu-x86_64 -cpu Nehalem "/usr/bin/$executable" --help > /dev/null
     done
-    printf '%s\n' 'Installed commands passed on the no-AVX Nehalem CPU model.' > /output/cpu-check.txt
+    # Exercise the codec, not just --help: generic DSP code must run without AVX.
+    /output/recipe/webp-pixels generate /output/cpu-fixtures
+    for source in /output/cpu-fixtures/*.webp; do
+        for size in 17 256; do
+            /output/recipe/webp-pixels "$source" "$size" /output/cpu-native.pixels
+            qemu-x86_64 -cpu Nehalem /output/recipe/webp-pixels "$source" "$size" /output/cpu-nehalem.pixels
+            cmp /output/cpu-native.pixels /output/cpu-nehalem.pixels
+        done
+    done
+    printf '%s\n' 'Installed commands and 40 decoder comparisons passed on the no-AVX Nehalem CPU model.' > /output/cpu-check.txt
 fi
 # Arch's Sway carries CAP_SYS_NICE, outside Docker's capability bounding set.
 # The headless compositor needs no elevated capabilities in this disposable container.

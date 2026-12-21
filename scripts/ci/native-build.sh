@@ -77,5 +77,7 @@ case "$format" in
         cp /build/arch/ballpaper-*.pkg.tar.zst /output/packages/
         cp PKGBUILD /output/recipe/
         cp /build/arch/src/build/compile_commands.json /output/recipe/
+        cp /build/arch/src/build/webp-pixels /output/recipe/
+        cp /build/arch/src/build/subprojects/libwebp-1.6.0/cmake-build/compile_commands.json /output/recipe/webp-compile-commands.json
         ;;
 esac
