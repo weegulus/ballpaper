@@ -3,7 +3,7 @@
 	dh $@ --buildsystem=meson
 
 override_dh_auto_configure:
-	dh_auto_configure -- --buildtype=release -Db_lto=false
+	dh_auto_configure -- --buildtype=release -Db_lto=false --wrap-mode=nodownload
 
 override_dh_auto_test:
 	dh_auto_test -- --print-errorlogs

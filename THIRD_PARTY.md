@@ -111,7 +111,7 @@ the isolated input test driver, which is not installed with Ballpaper.
 ## System libraries and optional helpers
 
 Wayland, EGL/GLES, Cairo, Pango, FreeType, HarfBuzz, Fontconfig, GLib/GIO,
-xkbcommon, stb, libwebp, libpng, libjpeg-turbo and nlohmann/json retain their respective upstream
+xkbcommon, stb, libpng, libjpeg-turbo and nlohmann/json retain their respective upstream
 licences. Neither Qt nor the GTK widget toolkit is a Ballpaper dependency.
 **[Hellwal by danihek](https://github.com/danihek/hellwal)** (MIT) is the external
 C colour-generation/template helper. It is packaged as a separate executable;
@@ -176,3 +176,12 @@ preprocessing are retained. Input limits are 128 MiB and 64 megapixels.
 
 All these notices are installed with the application. The generated synthetic
 image fixtures under `tests/fixtures/themes/` are part of Ballpaper's MIT tests.
+
+## Bundled WebP codec
+
+Ballpaper statically links libwebp 1.6.0 (Google Inc. and contributors, BSD-3-Clause)
+with Weegs’s decode/scaling optimisation patch. The unmodified upstream source
+archive and patch are retained in `subprojects/packagefiles/`; source URL, digest
+and update instructions are in `vendor/webp/README.md`. The complete upstream
+COPYING and PATENTS notices are installed as `libwebp-COPYING` and `libwebp-PATENTS`.
+The codec is private to Ballpaper; no system libwebp files are installed or replaced.

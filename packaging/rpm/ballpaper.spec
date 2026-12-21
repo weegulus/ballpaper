@@ -2,11 +2,13 @@ Name:           ballpaper
 Version:        0.1.0
 Release:        1%{?dist}
 Summary:        Native Wayland wallpaper browser and engine
-License:        MIT
+License:        MIT AND BSD-3-Clause
 URL:            https://ballpaper.dev
 Source0:        ballpaper-source.tar.gz
 BuildRequires:  gcc-c++
 BuildRequires:  meson
+BuildRequires:  cmake
+BuildRequires:  patch
 BuildRequires:  ninja-build
 BuildRequires:  python3
 BuildRequires:  /usr/bin/dbus-daemon
@@ -28,6 +30,7 @@ BuildRequires:  pkgconfig(glib-2.0)
 BuildRequires:  pkgconfig(gio-2.0)
 BuildRequires:  pkgconfig(nlohmann_json)
 BuildRequires:  pkgconfig(tomlplusplus)
+# Independent reference for byte-for-byte decoder tests; not linked into Ballpaper.
 BuildRequires:  pkgconfig(libwebp)
 BuildRequires:  pkgconfig(libpng)
 BuildRequires:  pkgconfig(zlib)
@@ -59,7 +62,7 @@ is bundled and Hellwal is an optional backend. Noctalia palette following is opt
 %autosetup -n ballpaper-checkout
 
 %build
-%meson --buildtype=release -Db_lto=false
+%meson --buildtype=release -Db_lto=false --wrap-mode=nodownload
 %meson_build
 
 %check

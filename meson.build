@@ -9,6 +9,8 @@ asset_paths_config.set_quoted('BALLPAPER_BUILD_SOURCE', meson.project_source_roo
 asset_paths_config.set_quoted('BALLPAPER_BUILD_DIRECTORY', meson.project_build_root())
 configure_file(output: 'asset_build_paths.h', configuration: asset_paths_config)
 
+subdir('vendor/webp')
+
 noctalia_ui_stb_includes = []
 if not meson.get_compiler('c').has_header('stb/stb_image_resize2.h')
   noctalia_ui_stb_includes = [include_directories('vendor/compat')]
@@ -105,6 +107,17 @@ test('current-wallpaper-actions', executable('wallpaper-actions-test', 'tests/wa
 test('raster-decoder', executable('decoder-test', 'tests/decoder_test.cpp', dependencies: native_dep))
 executable('thumbnail-cache-benchmark', 'tests/thumbnail_benchmark.cpp', dependencies: native_dep, build_by_default: false)
 executable('webp-decode-benchmark', 'tests/webp_decode_benchmark.cpp', dependencies: [dependency('libwebp'), dependency('nlohmann_json'), dependency('threads')], build_by_default: false)
+# The reference deliberately bypasses the dependency override and links the
+# distribution's shared library. Keep the two decoders in separate processes.
+webp_pixels = executable('webp-pixels', 'tests/webp_pixels.cpp', dependencies: webp_dep)
+webp_reference_libdir = run_command(find_program('pkg-config'), '--variable=libdir', 'libwebp', check: true).stdout().strip()
+webp_reference = executable('webp-pixels-reference', 'tests/webp_pixels.cpp',
+  dependencies: [meson.get_compiler('cpp').find_library('webp', dirs: webp_reference_libdir, static: false),
+    webp_dep.partial_dependency(includes: true, compile_args: true)])
+test('webp-pixel-equivalence', find_program('python3'),
+  args: files('tests/webp_equivalence.py') + [webp_pixels, webp_reference], timeout: 120)
+test('webp-private-linkage', find_program('python3'),
+  args: files('scripts/ci/check-webp.py') + [webp_pixels])
 test('desktop-thumbnails', executable('desktop-thumbnails-test', 'tests/desktop_thumbnails_test.cpp', dependencies: native_dep))
 test('thumbnail-warmer', executable('thumbnail-warmer-test', 'tests/thumbnail_warmer_test.cpp', dependencies: native_dep))
 test('background-targets', executable('background-targets-test', 'tests/background_targets_test.cpp', dependencies: native_dep), depends: ballpaper_helper)
@@ -138,6 +151,8 @@ install_data('LICENSE', 'data/wlr-layer-shell-LICENSE', 'data/notaker-LICENSE', 
 install_data('data/wlr-screencopy-unstable-v1.xml', install_dir: get_option('datadir') / 'licenses/ballpaper')
 install_data('vendor/noctalia-ui/LICENSE', rename: 'noctalia-ui-LICENSE', install_dir: get_option('datadir') / 'licenses/ballpaper')
 install_data('vendor/compat/stb-LICENSE', 'data/ext-background-effect-LICENSE', install_dir: get_option('datadir') / 'licenses/ballpaper')
+install_data('vendor/webp/COPYING', rename: 'libwebp-COPYING', install_dir: get_option('datadir') / 'licenses/ballpaper')
+install_data('vendor/webp/PATENTS', rename: 'libwebp-PATENTS', install_dir: get_option('datadir') / 'licenses/ballpaper')
 
 install_subdir('data/umbriel', install_dir: get_option('datadir') / 'ballpaper')
 install_subdir('data/transitions', install_dir: get_option('datadir') / 'ballpaper')

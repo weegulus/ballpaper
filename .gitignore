@@ -1,6 +1,8 @@
 /build/
 /build-codeql/
 /result
+/subprojects/libwebp-1.6.0/
+/subprojects/.wraplock
 *.log
 __pycache__/
 *.pyc

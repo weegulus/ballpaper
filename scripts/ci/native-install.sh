@@ -34,10 +34,13 @@ test -s /usr/share/ballpaper/assets/fonts/noctalia-tabler.ttf
 test -s /usr/share/ballpaper/transitions/studio/environment.rgba
 test -s /usr/share/licenses/ballpaper/LICENSE
 case "$format" in
-    deb) apt-get install -y --no-install-recommends python3 sway grim wtype libgl1-mesa-dri fonts-dejavu-core desktop-file-utils ;;
-    rpm) dnf install -y --setopt=install_weak_deps=False python3 sway grim wtype mesa-dri-drivers dejavu-sans-fonts desktop-file-utils shadow-utils util-linux ;;
-    arch) pacman -S --noconfirm --needed python sway grim wtype mesa ttf-dejavu desktop-file-utils qemu-user ;;
+    deb) apt-get install -y --no-install-recommends python3 binutils sway grim wtype libgl1-mesa-dri fonts-dejavu-core desktop-file-utils ;;
+    rpm) dnf install -y --setopt=install_weak_deps=False python3 binutils sway grim wtype mesa-dri-drivers dejavu-sans-fonts desktop-file-utils shadow-utils util-linux ;;
+    arch) pacman -S --noconfirm --needed python binutils sway grim wtype mesa ttf-dejavu desktop-file-utils qemu-user ;;
 esac
+python3 /source/scripts/ci/check-webp.py /usr/bin/ballpaper /usr/bin/ballpaperd /usr/bin/ballpaperctl /usr/bin/ballpaper-portal
+test -s /usr/share/licenses/ballpaper/libwebp-COPYING
+test -s /usr/share/licenses/ballpaper/libwebp-PATENTS
 if [[ "$format" == arch ]]; then
     # Native smoke tests can hide -march=native mistakes when build and test use
     # the same runner. Nehalem has no AVX/AVX2/AVX-512; fail before publishing.

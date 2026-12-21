@@ -26,6 +26,14 @@
         test -f ${self.packages.${pkgs.stdenv.hostPlatform.system}.default}/share/dbus-1/services/org.freedesktop.impl.portal.desktop.ballpaper.service
         test -f ${self.packages.${pkgs.stdenv.hostPlatform.system}.default}/share/xdg-desktop-portal/portals/ballpaper.portal
         test -f ${self.packages.${pkgs.stdenv.hostPlatform.system}.default}/share/polkit-1/actions/dev.ballpaper.greeter.publish.policy
+        export PATH=${pkgs.lib.makeBinPath [ pkgs.binutils ]}:$PATH
+        ${pkgs.python3}/bin/python3 ${./scripts/ci/check-webp.py} \
+          ${self.packages.${pkgs.stdenv.hostPlatform.system}.default}/bin/.ballpaper-wrapped \
+          ${self.packages.${pkgs.stdenv.hostPlatform.system}.default}/bin/.ballpaperd-wrapped \
+          ${self.packages.${pkgs.stdenv.hostPlatform.system}.default}/bin/.ballpaperctl-wrapped \
+          ${self.packages.${pkgs.stdenv.hostPlatform.system}.default}/bin/ballpaper-portal
+        test -f ${self.packages.${pkgs.stdenv.hostPlatform.system}.default}/share/licenses/ballpaper/libwebp-COPYING
+        test -f ${self.packages.${pkgs.stdenv.hostPlatform.system}.default}/share/licenses/ballpaper/libwebp-PATENTS
         ${pkgs.python3}/bin/python3 ${./tests/background_publish_cli.py} ${self.packages.${pkgs.stdenv.hostPlatform.system}.default}/bin/ballpaperctl
         touch "$out"
       '';

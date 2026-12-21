@@ -5,10 +5,10 @@ pkgrel=1
 pkgdesc='Native Wayland wallpaper browser and engine'
 arch=('x86_64')
 url='https://ballpaper.dev'
-license=('MIT')
+license=('MIT' 'BSD-3-Clause')
 depends=('glibc' 'gcc-libs' 'wayland' 'libglvnd' 'freetype2' 'fontconfig'
-         'cairo' 'pango' 'harfbuzz' 'libxkbcommon' 'glib2' 'libwebp' 'libpng' 'zlib' 'libjpeg-turbo' 'curl' 'libsecret' 'tomlplusplus' 'ffmpeg' 'libpulse')
-makedepends=('meson' 'ninja' 'pkgconf' 'python' 'wayland-protocols' 'nlohmann-json' 'stb')
+         'cairo' 'pango' 'harfbuzz' 'libxkbcommon' 'glib2' 'libpng' 'zlib' 'libjpeg-turbo' 'curl' 'libsecret' 'tomlplusplus' 'ffmpeg' 'libpulse')
+makedepends=('libwebp' 'cmake' 'meson' 'ninja' 'pkgconf' 'python' 'wayland-protocols' 'nlohmann-json' 'stb')
 checkdepends=('dbus')
 optdepends=('yt-dlp: YouTube search and downloads'
             'hellwal: optional palette generation styles' 'wl-clipboard: clipboard support'
@@ -22,7 +22,7 @@ build() {
     # makepkg defaults include -march=native; override it for both languages.
     export CFLAGS="$CFLAGS -march=x86-64 -mtune=generic"
     export CXXFLAGS="$CXXFLAGS -march=x86-64 -mtune=generic"
-    meson setup ballpaper-checkout build --prefix=/usr --buildtype=release -Db_lto=false
+    meson setup ballpaper-checkout build --prefix=/usr --buildtype=release -Db_lto=false --wrap-mode=nodownload
     meson compile -C build -j "${CI_JOBS:-2}"
 }
 check() {
