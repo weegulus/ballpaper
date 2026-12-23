@@ -4,6 +4,7 @@
 #include "transition.h"
 #include "render/backend/render_backend.h"
 #include <GLES2/gl2.h>
+#include <cstddef>
 #include <fstream>
 #include <iostream>
 #include <cmath>
@@ -36,6 +37,7 @@ int main(int argc,char** argv) {
     TransitionNode node;node.previous=image(false);node.current=image(true);node.mode=node.previousMode="stretch";
     for(const auto& dimensions:{std::pair{640,360},std::pair{240,480}}) {
       const auto [width,height]=dimensions;
+      const auto rowBytes=static_cast<std::size_t>(width)*4;
       auto target=backend.createFramebuffer(width,height);require(target->valid(),"No frame target");
       CustomDrawContext context;context.width=context.surfaceWidth=width;context.height=context.surfaceHeight=height;
       context.pixelScaleX=context.pixelScaleY=1;context.transform=Mat3::identity();
@@ -43,11 +45,11 @@ int main(int argc,char** argv) {
       auto render=[&](float progress,const std::string& name) {
         backend.bindFramebuffer(*target);backend.setViewport(width,height);backend.disableScissor();backend.clear(rgba(0,0,0,0));
         node.progress=progress;node.draw(backend,context);
-        Pixels pixels(width*height*4);glReadPixels(0,0,width,height,GL_RGBA,GL_UNSIGNED_BYTE,pixels.data());
+        Pixels pixels(rowBytes*height);glReadPixels(0,0,width,height,GL_RGBA,GL_UNSIGNED_BYTE,pixels.data());
         require(glGetError()==GL_NO_ERROR,"GL error rendering effect");
         if(!name.empty()) {
           std::ofstream output(directory/(name+suffix+".ppm"),std::ios::binary);output<<"P6\n"<<width<<' '<<height<<"\n255\n";
-          for(int y=height-1;y>=0;--y)for(int x=0;x<width;++x)output.write(reinterpret_cast<char*>(&pixels[(y*width+x)*4]),3);
+          for(int y=height-1;y>=0;--y)for(int x=0;x<width;++x)output.write(reinterpret_cast<char*>(&pixels[y*rowBytes+x*4]),3);
         }
         return pixels;
       };

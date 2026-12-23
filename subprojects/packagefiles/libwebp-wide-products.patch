@@ -1,0 +1,165 @@
+--- a/src/dec/alpha_dec.c
++++ b/src/dec/alpha_dec.c
+@@ -101,7 +101,7 @@
+   // No need to copy the scaling parameters.
+
+   if (dec->method == ALPHA_NO_COMPRESSION) {
+-    const size_t alpha_decoded_size = dec->width * dec->height;
++    const size_t alpha_decoded_size = (size_t)dec->width * dec->height;
+     ok = (alpha_data_size >= alpha_decoded_size);
+   } else {
+     assert(dec->method == ALPHA_LOSSLESS_COMPRESSION);
+--- a/src/dec/frame_dec.c
++++ b/src/dec/frame_dec.c
+@@ -699,11 +699,11 @@
+   const size_t mb_info_size = (mb_w + 1) * sizeof(VP8MB);
+   const size_t f_info_size =
+       (dec->filter_type > 0) ?
+-          mb_w * (dec->mt_method > 0 ? 2 : 1) * sizeof(VP8FInfo)
++          (size_t)mb_w * (dec->mt_method > 0 ? 2 : 1) * sizeof(VP8FInfo)
+         : 0;
+   const size_t yuv_size = YUV_SIZE * sizeof(*dec->yuv_b);
+   const size_t mb_data_size =
+-      (dec->mt_method == 2 ? 2 : 1) * mb_w * sizeof(*dec->mb_data);
++      (dec->mt_method == 2 ? 2 : 1) * (size_t)mb_w * sizeof(*dec->mb_data);
+   const size_t cache_height = (16 * num_caches
+                             + kFilterExtraRows[dec->filter_type]) * 3 / 2;
+   const size_t cache_size = top_size * cache_height;
+--- a/src/enc/analysis_enc.c
++++ b/src/enc/analysis_enc.c
+@@ -34,7 +34,8 @@
+   const int w = enc->mb_w;
+   const int h = enc->mb_h;
+   const int majority_cnt_3_x_3_grid = 5;
+-  uint8_t* const tmp = (uint8_t*)WebPSafeMalloc(w * h, sizeof(*tmp));
++  uint8_t* const tmp =
++      (uint8_t*)WebPSafeMalloc((uint64_t)w * h, sizeof(*tmp));
+   assert((uint64_t)(w * h) == (uint64_t)w * h);   // no overflow, as per spec
+
+   if (tmp == NULL) return;
+--- a/src/enc/alpha_enc.c
++++ b/src/enc/alpha_enc.c
+@@ -116,7 +116,7 @@
+   const uint8_t* alpha_src;
+   WebPFilterFunc filter_func;
+   uint8_t header;
+-  const size_t data_size = width * height;
++  const size_t data_size = (size_t)width * height;
+   const uint8_t* output = NULL;
+   size_t output_size = 0;
+   VP8LBitWriter tmp_bw;
+@@ -306,7 +306,7 @@
+   const int height = pic->height;
+
+   uint8_t* quant_alpha = NULL;
+-  const size_t data_size = width * height;
++  const size_t data_size = (size_t)width * height;
+   uint64_t sse = 0;
+   int ok = 1;
+   const int reduce_levels = (quality < 100);
+--- a/src/enc/backward_references_enc.c
++++ b/src/enc/backward_references_enc.c
+@@ -596,7 +596,7 @@
+   int window_offsets_size = 0;
+   int window_offsets_new_size = 0;
+   uint16_t* const counts_ini =
+-      (uint16_t*)WebPSafeMalloc(xsize * ysize, sizeof(*counts_ini));
++      (uint16_t*)WebPSafeMalloc((uint64_t)xsize * ysize, sizeof(*counts_ini));
+   int best_offset_prev = -1, best_length_prev = -1;
+   if (counts_ini == NULL) return 0;
+
+--- a/src/enc/histogram_enc.c
++++ b/src/enc/histogram_enc.c
+@@ -1179,7 +1179,8 @@
+   if (!low_effort || !entropy_combine) {
+     // cubic ramp between 1 and MAX_HISTO_GREEDY:
+     const int threshold_size =
+-        (int)(1 + DivRound(quality * quality * quality * (MAX_HISTO_GREEDY - 1),
++        (int)(1 + DivRound((int64_t)quality * quality * quality *
++                               (MAX_HISTO_GREEDY - 1),
+                            100 * 100 * 100));
+     int do_greedy;
+     if (!HistogramCombineStochastic(image_histo, threshold_size, &do_greedy)) {
+--- a/src/enc/predictor_enc.c
++++ b/src/enc/predictor_enc.c
+@@ -816,7 +816,7 @@
+     }
+     // Keep the best predictor image.
+     memcpy(image, best_mode,
+-           VP8LSubSampleSize(width, *best_bits) *
++           (size_t)VP8LSubSampleSize(width, *best_bits) *
+                VP8LSubSampleSize(height, *best_bits) * sizeof(*image));
+     WebPSafeFree(modes_raw);
+   }
+--- a/src/enc/quant_enc.c
++++ b/src/enc/quant_enc.c
+@@ -286,7 +286,7 @@
+     m->min_disto = 20 * m->y1.q[0];   // quantization-aware min disto
+     m->max_edge  = 0;
+
+-    m->i4_penalty = 1000 * q_i4 * q_i4;
++    m->i4_penalty = (score_t)1000 * q_i4 * q_i4;
+   }
+ }
+
+--- a/src/enc/vp8l_enc.c
++++ b/src/enc/vp8l_enc.c
+@@ -1924,7 +1924,8 @@
+   if (picture->extra_info != NULL) {
+     const int mb_w = (width + 15) >> 4;
+     const int mb_h = (height + 15) >> 4;
+-    memset(picture->extra_info, 0, mb_w * mb_h * sizeof(*picture->extra_info));
++    memset(picture->extra_info, 0,
++           (size_t)mb_w * mb_h * sizeof(*picture->extra_info));
+   }
+
+  Error:
+--- a/src/enc/webp_enc.c
++++ b/src/enc/webp_enc.c
+@@ -154,10 +154,10 @@
+   const int mb_h = (picture->height + 15) >> 4;
+   const int preds_w = 4 * mb_w + 1;
+   const int preds_h = 4 * mb_h + 1;
+-  const size_t preds_size = preds_w * preds_h * sizeof(*enc->preds);
++  const size_t preds_size = (size_t)preds_w * preds_h * sizeof(*enc->preds);
+   const int top_stride = mb_w * 16;
+   const size_t nz_size = (mb_w + 1) * sizeof(*enc->nz) + WEBP_ALIGN_CST;
+-  const size_t info_size = mb_w * mb_h * sizeof(*enc->mb_info);
++  const size_t info_size = (size_t)mb_w * mb_h * sizeof(*enc->mb_info);
+   const size_t samples_size =
+       2 * top_stride * sizeof(*enc->y_top)   // top-luma/u/v
+       + WEBP_ALIGN_CST;                      // align all
+--- a/src/utils/palette.c
++++ b/src/utils/palette.c
+@@ -315,7 +315,8 @@
+   if (num_colors <= 1) return 1;
+   // Build the co-occurrence matrix.
+   cooccurrence =
+-      (uint32_t*)WebPSafeCalloc(num_colors * num_colors, sizeof(*cooccurrence));
++      (uint32_t*)WebPSafeCalloc((uint64_t)num_colors * num_colors,
++                                sizeof(*cooccurrence));
+   if (cooccurrence == NULL) {
+     return 0;
+   }
+--- a/src/utils/quant_levels_dec_utils.c
++++ b/src/utils/quant_levels_dec_utils.c
+@@ -218,7 +218,7 @@
+                       int radius, SmoothParams* const p) {
+   const int R = 2 * radius + 1;  // total size of the kernel
+
+-  const size_t size_scratch_m = (R + 1) * width * sizeof(*p->start);
++  const size_t size_scratch_m = (size_t)(R + 1) * width * sizeof(*p->start);
+   const size_t size_m =  width * sizeof(*p->average);
+   const size_t size_lut = (1 + 2 * LUT_SIZE) * sizeof(*p->correction);
+   const size_t total_size = size_scratch_m + size_m + size_lut;
+--- a/src/utils/quant_levels_utils.c
++++ b/src/utils/quant_levels_utils.c
+@@ -32,7 +32,7 @@
+   int q_level[NUM_SYMBOLS] = { 0 };
+   double inv_q_level[NUM_SYMBOLS] = { 0 };
+   int min_s = 255, max_s = 0;
+-  const size_t data_size = height * width;
++  const size_t data_size = (size_t)height * width;
+   int i, num_levels_in, iter;
+   double last_err = 1.e38, err = 0.;
+   const double err_threshold = ERROR_THRESHOLD * data_size;

@@ -180,8 +180,9 @@ image fixtures under `tests/fixtures/themes/` are part of Ballpaper's MIT tests.
 ## Bundled WebP codec
 
 Ballpaper statically links libwebp 1.6.0 (Google Inc. and contributors, BSD-3-Clause)
-with Weegs’s decode/scaling optimisation patch. The unmodified upstream source
-archive and patch are retained in `subprojects/packagefiles/`; source URL, digest
+with Weegs’s decode/scaling optimisation and a patch to widen operands before
+multiplication. The unmodified upstream source archive and both patches are
+retained in `subprojects/packagefiles/`. The source URL, digests
 and update instructions are in `vendor/webp/README.md`. The complete upstream
 COPYING and PATENTS notices are installed as `libwebp-COPYING` and `libwebp-PATENTS`.
 The codec is private to Ballpaper; no system libwebp files are installed or replaced.

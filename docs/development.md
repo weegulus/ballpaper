@@ -212,6 +212,14 @@ Nix builds and CodeQL analysis for C/C++ and Actions. Only main
 publishes Pages or pushes successful packages to Cachix. The website may deploy
 independently of application build failures.
 
+After uploading results, the C/C++ job fails if CodeQL reports
+`cpp/integer-multiplication-cast-to-long` anywhere in the build, including tests
+and bundled libraries. Widen an operand before the first multiplication. For
+example, with validated dimensions use `static_cast<std::size_t>(width) * height`.
+To check a local CodeQL scan, run `python3 scripts/ci/check-products.py DIR`
+with the directory containing the C/C++ SARIF report. A missing report or
+missing query also fails the check.
+
 Read [CONTRIBUTING.md](../CONTRIBUTING.md) before submitting changes. Maintainers
 can find the one-time service setup in [INFRASTRUCTURE.md](../docs/INFRASTRUCTURE.md).
 

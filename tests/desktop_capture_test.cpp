@@ -2,6 +2,7 @@
 #include "screencopy-server.h"
 #include <atomic>
 #include <chrono>
+#include <cstddef>
 #include <cstring>
 #include <filesystem>
 #include <iostream>
@@ -29,7 +30,8 @@ struct Server {
         auto* shm=wl_shm_buffer_get(buffer);
         if(!shm){zwlr_screencopy_frame_v1_send_failed(resource);return;}
         wl_shm_buffer_begin_access(shm);
-        std::memset(wl_shm_buffer_get_data(shm),123,wl_shm_buffer_get_stride(shm)*wl_shm_buffer_get_height(shm));
+        const auto stride=static_cast<std::size_t>(wl_shm_buffer_get_stride(shm));
+        std::memset(wl_shm_buffer_get_data(shm),123,stride*wl_shm_buffer_get_height(shm));
         wl_shm_buffer_end_access(shm);
         zwlr_screencopy_frame_v1_send_flags(resource,ZWLR_SCREENCOPY_FRAME_V1_FLAGS_Y_INVERT);
         zwlr_screencopy_frame_v1_send_ready(resource,0,0,0);
