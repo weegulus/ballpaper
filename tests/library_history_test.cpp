@@ -75,6 +75,54 @@ int main() {
     rejects([&]{state["history"]["DP-1"]["cursor"]=100;validateHistory(state);});
     validateEventHooks({{"hooks",Json::array({{{"event","wallpaper"},{"argv",{"printf","{path}"}}}})}});
     rejects([]{validateEventHooks({{"hooks",Json::array({{{"event","wallpaper"},{"argv",Json::array()}}})}});});
+    const auto hooksPath=settingsPath("hooks.toml");
+    const std::string expected=R"(version = 1
+
+[[hooks]]
+event = "wallpaper"
+argv = ["ballpaperctl", "backgrounds", "set", "lockscreen", "{path}"])";
+    auto hookBytes=[&]{
+      std::ifstream file(hooksPath,std::ios::binary);
+      return std::string(std::istreambuf_iterator<char>(file),{});
+    };
+    const Json follow{{"event","wallpaper"},{"argv",{"ballpaperctl","backgrounds","set","lockscreen","{path}"}}};
+    check(!lockScreenWallpaperHookEnabled() && !fs::exists(hooksPath),"Lock screen hook enabled by default");
+    setLockScreenWallpaperHook(true);setLockScreenWallpaperHook(true);
+    check(hookBytes()==expected,"Lock screen hook TOML must match the exact template");
+    check(lockScreenWallpaperHookEnabled() && readSettings(hooksPath)==Json{{"version",1},{"hooks",Json::array({follow})}},"Incorrect or duplicate lock screen hook");
+    setLockScreenWallpaperHook(false);
+    check(!fs::exists(hooksPath),"Empty hooks file left behind");
+    const Json other{{"event","stop"},{"argv",follow["argv"]}};
+    const Json original{{"version",1},{"hooks",Json::array({other})}};
+    writeSettings(hooksPath,original);
+    check(!lockScreenWallpaperHookEnabled(),"Stop hook mistaken for wallpaper hook");
+    setLockScreenWallpaperHook(true);
+    check(readSettings(hooksPath)["hooks"]==Json::array({other,follow}),"Existing hook lost");
+    check(hookBytes().ends_with(expected.substr(expected.find("[[hooks]]"))),"Lock screen hook formatting changed alongside other hooks");
+    setLockScreenWallpaperHook(false);
+    check(readSettings(hooksPath)==original,"Unrelated hook removed");
+    for(const std::string custom:{
+      "# my hooks\nversion = 1\n[[hooks]]\nevent = 'stop' # keep this\nargv = ['echo', 'done']\n",
+      "hooks = [ { event='stop', argv=['echo'] } ] # inline\n",
+      "hooks = [] # empty array\n",
+      "# leave my comments alone\n"}) {
+      writeFileAtomic(hooksPath,custom);
+      setLockScreenWallpaperHook(true);
+      check(lockScreenWallpaperHookEnabled(),"Custom file lost the lock screen hook");
+      setLockScreenWallpaperHook(false);
+      check(hookBytes()==custom,"Toggle changed unrelated text in hooks.toml");
+    }
+    const std::string legacy="version = 1\n[[hooks]]\nargv = ['ballpaperctl','backgrounds','set','lockscreen','{path}']\nevent = 'wallpaper'\n";
+    writeFileAtomic(hooksPath,legacy+"# keep\n[[hooks]]\nevent='stop'\nargv=['echo']\n");
+    setLockScreenWallpaperHook(false);
+    check(hookBytes()=="version = 1\n# keep\n[[hooks]]\nevent='stop'\nargv=['echo']\n","Removing an older hook changed its neighbour");
+    const Json full{{"version",1},{"hooks",Json(16,other)}};
+    writeSettings(hooksPath,full);rejects([]{setLockScreenWallpaperHook(true);});
+    check(readSettings(hooksPath)==full,"Full hook list overwritten");
+    writeFileAtomic(hooksPath,"invalid = [");
+    rejects([]{setLockScreenWallpaperHook(true);});
+    rejects([]{setLockScreenWallpaperHook(false);});
+    rejects([&]{readSettings(hooksPath);});
     fs::remove_all(root);std::cout<<"Library and history checks passed\n";return 0;
   }catch(const std::exception& e){std::cerr<<e.what()<<'\n';fs::remove_all(root);return 1;}
 }

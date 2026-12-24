@@ -3,6 +3,8 @@
 #include <memory>
 namespace ballpaper {
 void validateEventHooks(const Json& config);
+bool lockScreenWallpaperHookEnabled();
+void setLockScreenWallpaperHook(bool enabled);
 class EventHooks {
 public:
   void emit(const std::string& event,const std::string& output,const Json& assignment);

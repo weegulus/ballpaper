@@ -436,7 +436,7 @@ private:
       if(chosen.empty())return failure("No available wallpaper in that history direction");
       for(auto& [key,assignment]:chosen) {
         assignment["context"]=contextFor(key);assignment["bucket"]=effectiveBucket(buckets,activeWorkspace(key),key);assignment["changed_at"]=nowSeconds();
-        pendingNext.erase(key);state["stopped"][key]=false;auto& slot=slots.at(key);slot.retryAt=0;
+        pendingNext.erase(key);state["stopped"][key]=false;auto& slot=slots.at(key);slot.retryAt=0;slot.restoring=false;
         const auto binding=buckets["workspaces"].value(workspaceBindingKey(buckets,activeWorkspace(key)),Json::object());
         slot.policy=activeRules.contains(key)?"rule:"+activeRules.at(key).dump():sameWallpaperOnOutputs(buckets)?sharedPolicy():contextFor(key)+":"+(binding.contains("path")?binding.dump():effectiveBucket(buckets,activeWorkspace(key),key));
         apply(key,assignment,true,++themeRequest);
@@ -513,7 +513,9 @@ private:
         pendingNext.erase(key);
         auto chosen=assignment;chosen["context"]=contextFor(key);chosen["bucket"]=effectiveBucket(buckets,activeWorkspace(key),key);chosen["changed_at"]=nowSeconds();chosen["workspace_key"]=workspaceKey(activeWorkspace(key));
         if(!activeRules.contains(key) && sameWallpaperOnOutputs(buckets) && target=="*")chosen["context"]=sharedContext();
-        state["stopped"][key]=false;slot.retryAt=0;
+        // A manual choice can supersede startup restoration before a shared
+        // rotation runs. It must still emit the wallpaper event.
+        state["stopped"][key]=false;slot.retryAt=0;slot.restoring=false;
         const auto binding=buckets["workspaces"].value(workspaceBindingKey(buckets,activeWorkspace(key)),Json::object());
         slot.policy=sameWallpaperOnOutputs(buckets)?sharedPolicy():contextFor(key)+":"+(binding.contains("path")?binding.dump():effectiveBucket(buckets,activeWorkspace(key),key));
         if(activeRules.contains(key))slot.policy="rule:"+activeRules.at(key).dump();

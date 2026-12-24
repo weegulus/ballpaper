@@ -33,7 +33,17 @@ Enabling exports alone does not create an image.
 You can also right-click a Library item → **Lock screen / login background…**
 to change either image. Manual login changes ask for confirmation because the
 image appears before login for all users. Routine changes need no terminal command.
-Desktop selections and rotations do not change either image.
+By default, desktop selections and rotations leave both images unchanged.
+
+To follow desktop wallpaper changes, open **Lock & Login → Lock screen** and
+turn on **Auto update Lock Screen wallpaper**. The card shows whether lock
+screen exports are enabled. If needed, enable them in **Displays → Lock & Login
+→ Lock screen**. The next desktop wallpaper change updates the lock screen.
+
+**On** adds a wallpaper hook to `~/.config/ballpaper/hooks.toml` that runs
+`ballpaperctl backgrounds set lockscreen "{path}"`. **Off** removes that hook
+and keeps the last image. Other hooks and scheduled **Automatic updates** stay
+independent. If both options are on, either can replace the lock screen image.
 
 Each target has its own **Disable image updates** button. Disabling prevents
 future `set` requests, including Library selections and lock-screen portal

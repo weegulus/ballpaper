@@ -110,7 +110,10 @@
     std::vector<int> rows;
     for(std::size_t i=0;i<rules.size();++i)if(rules[i].value("target","desktop")==target)rows.push_back(i);
     const float x=left+16,inner=area-32,right=x+inner;
-    beginScroll(130,h-54,612+rows.size()*80);
+    const float firstCard=296,hookHeight=96,rulesHeight=132+rows.size()*80,updatesHeight=152;
+    const float rulesTop=firstCard+(login?updatesHeight:hookHeight)+12;
+    const float updatesTop=login?firstCard:rulesTop+rulesHeight+12;
+    beginScroll(130,h-54,(login?rulesTop+rulesHeight:updatesTop+updatesHeight)+20);
     surface(*root,left,138,area,146,rgbHex(appColours.palette.container),12);
     const float preview=std::min({216.F,inner*.33F,inner-332}),body=x+preview+16;
     rect(*root,x,154,preview,114,rgbHex(appColours.palette.surface),9);
@@ -126,32 +129,27 @@
       backgroundImageButtons(body,230,right-body,target);
     }else primaryButton(body,230,right-body,login?"Set up login screen…":"Set up lock screen…",[this]{openBackgroundSettings();});
 
-    sectionCard(left,296,area,152,"Automatic updates");
-    if(ready || automatic)onOffPair(right,306,automatic,[this,target](bool on){toggleScreenRules(target,on);});
-    std::string detail=!ready?"Complete Setup to use automatic updates.":!automatic?"Off · the last image stays in place.":
-      !scheduleSettings.value("enabled",true)?"Rules are off in Automation → Rules.":!automationOnline?"Waiting for the wallpaper service…":
-      !live.value("error","").empty()?live.value("error",""):active.empty()?"No matching rule. The last image stays in place.":
-      (live.value("pending",false)?"Preparing · ":"Active · ")+active;
-    text(*root,x,345,detail,13,automatic?accent:muted,inner);
-    const bool canAdvance=automatic && !active.empty() && live.value("bucket",false);
-    const bool noHint=live.value("cadence","")=="unlock" && !live.value("lock_hint_available",false);
-    paragraph(x,370,login?"Prepare the next login image while signed in. Choose Once per session to change it once per sign-in.":
-      noHint?"Lock state unavailable. Choose Daily, use Next image or run ballpaperctl backgrounds next lockscreen after unlocking.":
-      "After unlock prepares the next image if your locker reports locks to logind. Choose Daily or Repeat for other lockers.",inner-(canAdvance?112:0),12,4);
-    if(canAdvance)button(right-104,378,104,"Next image",[this,target]{
-      work([target]{
-        const auto result=request({{"command","background-next"},{"target",target}});
-        if(!result.value("ok",false))throw std::runtime_error(result.value("error","Cannot advance screen"));
-        return std::string("Next image queued.");
-      });
-    });
-    sectionCard(left,460,area,132+rows.size()*80,"Screen rules");
-    primaryButton(right-102,472,102,"New rule",[this,target]{editRule(-1,target);});
-    button(right-214,472,104,"All rules",[this]{openAutomation("rules");});
+    if(!login) {
+      sectionCard(left,firstCard,area,hookHeight,"Auto update Lock Screen wallpaper");
+      paragraph(x,firstCard+48,enabled?
+        "Lock screen exports are enabled. When on, the lock screen follows desktop wallpaper changes.":
+        "Lock screen exports are disabled. Enable them in Displays → Lock & Login → Lock screen.",inner,13,2);
+      try {
+        onOffPair(right,firstCard+10,lockScreenWallpaperHookEnabled(),[this](bool on){
+          try{setLockScreenWallpaperHook(on);status.clear();}
+          catch(const std::exception& e){status=e.what();}
+          invalidate();
+        });
+      }catch(const std::exception& e){status=e.what();}
+    }
+
+    sectionCard(left,rulesTop,area,rulesHeight,"Screen rules");
+    primaryButton(right-102,rulesTop+12,102,"New rule",[this,target]{editRule(-1,target);});
+    button(right-214,rulesTop+12,104,"All rules",[this]{openAutomation("rules");});
     auto available=targetBuckets();std::erase(available,"all");
     std::vector<std::string> options{"Create a bucket…"};
     for(const auto& id:available)options.push_back(bucketConfig["buckets"][id]["name"]);
-    menuButton(x,520,154,"Reserve bucket…",options,[this,target,available](int at){
+    menuButton(x,rulesTop+60,154,"Reserve bucket…",options,[this,target,available](int at){
       if(!at){automationPage.clear();openBuckets();beginBucketEdit("create",target);return;}
       try{
         bucketConfig=changeBuckets({{"action","reserve"},{"bucket",available[at-1]},{"target",target}});
@@ -162,12 +160,12 @@
     const auto ids=targetBuckets(target);
     std::vector<std::string> names;
     for(const auto& id:ids)names.push_back(bucketConfig["buckets"][id]["name"]);
-    if(ids.empty())text(*root,x+166,532,"Reserve a bucket or use a file.",12,muted,inner-166);
-    else menuButton(x+162,520,inner-162,"Edit reserved buckets ("+std::to_string(ids.size())+")…",names,[this,ids](int at){
+    if(ids.empty())text(*root,x+166,rulesTop+72,"Reserve a bucket or use a file.",12,muted,inner-166);
+    else menuButton(x+162,rulesTop+60,inner-162,"Edit reserved buckets ("+std::to_string(ids.size())+")…",names,[this,ids](int at){
       selectedBucket=ids[at];automationPage.clear();openBuckets();
     });
-    text(*root,x,568,rows.empty()?"Add a rule to rotate images or select one by time of day.":"First match wins. Change priority in All rules.",12,muted,inner);
-    float y=598;
+    text(*root,x,rulesTop+108,rows.empty()?"Add a rule to rotate images or select one by time of day.":"First match wins. Change priority in All rules.",12,muted,inner);
+    float y=rulesTop+138;
     for(int i:rows){
       const auto& rule=rules[i];
       const auto id=rule.value("id","");
@@ -177,6 +175,26 @@
       button(right-76,y+10,76,"Edit",[this,i]{editRule(i);});
       y+=80;
     }
+
+    sectionCard(left,updatesTop,area,updatesHeight,"Automatic updates");
+    if(ready || automatic)onOffPair(right,updatesTop+10,automatic,[this,target](bool on){toggleScreenRules(target,on);});
+    std::string detail=!ready?"Complete Setup to use automatic updates.":!automatic?"Off · the last image stays in place.":
+      !scheduleSettings.value("enabled",true)?"Rules are off in Automation → Rules.":!automationOnline?"Waiting for the wallpaper service…":
+      !live.value("error","").empty()?live.value("error",""):active.empty()?"No matching rule. The last image stays in place.":
+      (live.value("pending",false)?"Preparing · ":"Active · ")+active;
+    text(*root,x,updatesTop+49,detail,13,automatic?accent:muted,inner);
+    const bool canAdvance=automatic && !active.empty() && live.value("bucket",false);
+    const bool noHint=live.value("cadence","")=="unlock" && !live.value("lock_hint_available",false);
+    paragraph(x,updatesTop+74,login?"Prepare the next login image while signed in. Choose Once per session to change it once per sign-in.":
+      noHint?"Lock state unavailable. Choose Daily, use Next image or run ballpaperctl backgrounds next lockscreen after unlocking.":
+      "After unlock prepares the next image if your locker reports locks to logind. Choose Daily or Repeat for other lockers.",inner-(canAdvance?112:0),12,4);
+    if(canAdvance)button(right-104,updatesTop+82,104,"Next image",[this,target]{
+      work([target]{
+        const auto result=request({{"command","background-next"},{"target",target}});
+        if(!result.value("ok",false))throw std::runtime_error(result.value("error","Cannot advance screen"));
+        return std::string("Next image queued.");
+      });
+    });
     endScroll();text(*root,left,h-38,status,12,muted,area);
   }
   void renderBackgroundSettings(float left,float area,float h) {

@@ -9,6 +9,7 @@ import subprocess as sp
 import time
 import sys
 from integration import ARTIFACTS, RUNTIME, LIBRARY, BIN, ROOT, png, start, start_keyboard, stop, wait_for, processes, logs
+from settings_io import read_data, write_data
 
 env=dict(os.environ,XDG_RUNTIME_DIR=str(RUNTIME),XDG_CONFIG_HOME=str(ARTIFACTS/'config'),
          XDG_STATE_HOME=str(ARTIFACTS/"state ' $ test"),XDG_CACHE_HOME=str(ARTIFACTS/'cache'),
@@ -24,7 +25,7 @@ for name in ('sudo','pkexec','noctalia'):
     fake=helpers/name
     fake.write_text('#!'+shutil.which('sh')+'\necho unexpected > '+shlex.quote(str(marker))+'\nexit 1\n')
     fake.chmod(0o700)
-env['PATH']=str(helpers)+':'+env['PATH']
+env['PATH']=str(helpers)+':'+str(BIN)+':'+env['PATH']
 def keys(*args):sp.run(['wtype','-s','150',*args,'-s','150'],env=env,check=True)
 def ctl(*args):return json.loads(sp.check_output([str(BIN/'ballpaperctl'),*args],env=env))
 def shot(name):sp.run(['grim',str(ARTIFACTS/(name+'.png'))],env=env,check=True)
@@ -41,7 +42,9 @@ try:
     portal=sp.Popen([str(BIN/'file-chooser-test'),'--serve',str(image)],env=env,stdin=sp.PIPE,stdout=sp.PIPE,text=True,start_new_session=True)
     env['DBUS_SESSION_BUS_ADDRESS']=portal.stdout.readline().strip()
     assert env['DBUS_SESSION_BUS_ADDRESS'].startswith('unix:')
-    app=start([str(BIN/'ballpaper'),'--windowed','--directory',str(LIBRARY)],env,'picker');time.sleep(1)
+    app=start([str(BIN/'ballpaper'),'--windowed','--directory',str(LIBRARY)],env,'picker')
+    wait_for(lambda:'"ballpaper"' in sp.check_output(['swaymsg','-t','get_tree','-r'],env=env,text=True),'Picker did not open')
+    time.sleep(1)
     sp.run(['swaymsg','[app_id="ballpaper"] floating enable, resize set width 720 px height 540 px, move position 0 px 0 px'],env=env,check=True,stdout=sp.DEVNULL)
     pointer=sp.Popen([str(ROOT/'build/pointer-test-driver'),'HEADLESS-1'],env=env,stdin=sp.PIPE,stdout=sp.PIPE,text=True,start_new_session=True)
     processes.append(pointer);assert pointer.stdout.readline().strip()=='ready'
@@ -52,6 +55,7 @@ try:
         result=sp.run(['wl-paste','--no-newline'],env=env,text=True,capture_output=True,timeout=3)
         return result.stdout if result.returncode==0 else ''
     def choose(index):keys('-k','Home',*sum((['-k','Down'] for _ in range(index)),[]),'-k','Return')
+    click(70,304);shot('lock-exports-disabled')
     click(70,160);click(552,99);shot('setup-choose-locker')
     assert ctl('backgrounds','status')['lockscreen']['consumer']==''
     click(450,212);choose(3) # Explicit Noctalia selection.
@@ -118,6 +122,7 @@ try:
     # Finish lock setup without the hidden context-menu step. The file chooser
     # returns a real image through a private portal, never the desktop's portal.
     sp.run(['swaymsg','[app_id="ballpaper"] resize set width 1000 px height 900 px, move position 0 px 0 px'],env=env,check=True,stdout=sp.DEVNULL)
+    time.sleep(.5) # Wait for the new tab positions before clicking Lock screen.
     click(340,153)
     click(450,212);choose(4) # Other locker: no external process to refresh.
     click(450,652)
@@ -151,24 +156,24 @@ try:
     daemon=start([str(BIN/'ballpaperd')],env,'daemon')
     wait_for(lambda:(RUNTIME/'ballpaper.sock').exists(),'No service')
     click(70,304);shot('screen-schedules')
-    click(310,539);choose(1)
+    lock=state/'lockscreen.png'
+    click(310,483);choose(1)
     assert ctl('buckets','list')['buckets']['bucket-1']['reserved_for']=='lockscreen'
-    click(905,492);shot('lock-rule')
+    click(905,436);shot('lock-rule')
     click(905,99)
     rule=ctl('schedule','list')['rules'][0]
     assert rule['target']=='lockscreen' and rule['cadence']=='unlock' and rule['bucket']=='bucket-1',rule
     assert not ctl('backgrounds','status')['lockscreen']['automatic']
-    click(866,323)
+    click(866,655)
     def live():return ctl('status')['backgrounds']['lockscreen']
     wait_for(lambda:live()['schedule_rule']==rule['id'] and not live()['pending'],'No active rule')
     assert not live()['error'],live()
-    lock=state/'lockscreen.png'
     before=lock.stat().st_mtime_ns
     time.sleep(2.2)
     assert lock.stat().st_mtime_ns==before, 'Desktop timer leaked into the lock screen'
     assert not ctl('status')['outputs'][0]['schedule_rule'], 'Screen rule leaked to the desktop'
     shot('lock-active')
-    click(900,395)
+    click(900,729)
     wait_for(lambda:lock.read_bytes()!=original,'Next image failed')
     wait_for(lambda:not live()['pending'],'Screen job did not finish')
     wait_for(lambda:live()['lock_hint_available'],'No logind lock hint')
@@ -177,7 +182,7 @@ try:
     assert lock.read_bytes()!=original, 'Image changed while locked'
     accounts.stdin.write('unlock\n');accounts.stdin.flush()
     wait_for(lambda:lock.read_bytes()==original,'Unlock did not prepare the next image')
-    click(927,323)
+    click(927,655)
     assert not ctl('backgrounds','status')['lockscreen']['automatic']
     # Choose one image from the reserved collection without touching the desktop.
     wait_for(lambda:not live()['schedule_rule'],'Automatic updates stayed on')
@@ -215,8 +220,43 @@ try:
     assert (state/'greeter.png').read_bytes()==original
     assert ctl('status')['outputs'][0].get('current')==desktop
     assert not ctl('backgrounds','status')['greeter']['automatic']
+    # Apply desktop wallpapers only after the screen-only checks above.
+    click(70,304);click(350,99)
+    assert lock.read_bytes()!=original
+    hooks=ARTIFACTS/'config/ballpaper/hooks.toml'
+    click(866,323);shot('lock-follow-desktop')
+    assert hooks.read_bytes()==b'''version = 1
+
+[[hooks]]
+event = "wallpaper"
+argv = ["ballpaperctl", "backgrounds", "set", "lockscreen", "{path}"]'''
+    assert not ctl('backgrounds','status')['lockscreen']['automatic']
+    def preview_matches(colour):
+        time.sleep(.1)
+        pixels=sp.check_output(['grim','-g','330,200 1x1','-t','ppm','-'],env=env)
+        return all(abs(a-b)<10 for a,b in zip(pixels[-3:],colour))
+    ctl('apply',image)
+    wait_for(lambda:lock.read_bytes()==original,'Wallpaper path with spaces did not reach the lock screen')
+    wait_for(lambda:preview_matches((40,110,170)),'Current image did not show the first wallpaper')
+    # With shared scheduling but no active timer, only a real choice after
+    # startup should fire the hook. Restoring the old image must stay silent.
+    stop(daemon)
+    (RUNTIME/'ballpaper.sock').unlink(missing_ok=True)
+    buckets=ARTIFACTS/'config/ballpaper/buckets.toml'
+    write_data(buckets,dict(read_data(buckets),same_wallpaper_on_outputs=True))
+    stamp=lock.stat().st_mtime_ns
+    daemon=start([str(BIN/'ballpaperd')],env,'restored-daemon')
+    wait_for(lambda:(RUNTIME/'ballpaper.sock').exists(),'No restarted service')
+    wait_for(lambda:ctl('status')['outputs'][0].get('current'),'Desktop did not restore')
+    wait_for(lambda:not ctl('status')['hooks']['running'],'Restore hook did not finish')
+    assert lock.stat().st_mtime_ns==stamp, 'Restoring the desktop triggered a wallpaper hook'
+    ctl('apply',second)
+    wait_for(lambda:lock.read_bytes()!=original,'Desktop wallpaper did not update the lock screen')
+    wait_for(lambda:preview_matches((200,100,20)),'Current image did not refresh after restart')
+    click(927,323)
+    assert not hooks.exists()
     assert not marker.exists() and app.poll() is None
-    print(json.dumps({'result':'passed','checks':['explicit locker and greeter selection','Noctalia lock setup commands','configuration confirmation gate','one-time permission command' if trusted_helper else 'uninstalled helper rejected','native and explicit NixOS guides','login image confirmation and cancellation','Library and explicit file chooser','screen rule draft selection','desktop isolation','disable preserves image and rejects updates','reserved screen bucket','independent screen rule and next image','no automatic configuration or authentication'], 'artifacts':str(ARTIFACTS)}))
+    print(json.dumps({'result':'passed','checks':['explicit locker and greeter selection','Noctalia lock setup commands','configuration confirmation gate','one-time permission command' if trusted_helper else 'uninstalled helper rejected','native and explicit NixOS guides','login image confirmation and cancellation','Library and explicit file chooser','screen rule draft selection','lock screen wallpaper hook','desktop isolation','disable preserves image and rejects updates','reserved screen bucket','independent screen rule and next image','no automatic configuration or authentication'], 'artifacts':str(ARTIFACTS)}))
 
 finally:
     for proc in reversed(processes):stop(proc)

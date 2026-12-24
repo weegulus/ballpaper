@@ -29,6 +29,7 @@
 #include "wallpaper_service.h"
 #include "wallpaper_portal.h"
 #include "background_targets.h"
+#include "event_hooks.h"
 #include "slices.h"
 #include "slice_node.h"
 #include "selection_timing.h"

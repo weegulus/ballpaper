@@ -62,6 +62,10 @@ fs::path settingsPath(const fs::path& relative) {
   if(!fs::exists(backup))fs::rename(legacy,backup);
   return path;
 }
+Json parseSettings(std::string_view text) {
+  if(text.size()>16*1024*1024)throw std::runtime_error("Settings file is too large");
+  return decode(toml::parse(text));
+}
 Json readSettings(const fs::path& path) {
   if(!fs::exists(path))return Json::object();
   if(fs::file_size(path)>16*1024*1024)throw std::runtime_error("Settings file is too large");
