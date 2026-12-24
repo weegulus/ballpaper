@@ -324,5 +324,8 @@ int main(int argc, char** argv) {
     auto response = request(message);
     std::cout << response.dump(2) << '\n';
     return response.value("ok", false) ? 0 : 1;
+  } catch (const BackgroundSuperseded&) {
+    std::cout<<Json{{"ok",true},{"superseded",true},{"published",false}}.dump(2)<<'\n';
+    return 0;
   } catch (const std::exception& e) { std::cerr << "ballpaperctl: " << e.what() << '\n'; return 1; }
 }

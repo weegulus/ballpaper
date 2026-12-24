@@ -1,8 +1,7 @@
 #include "desktop_thumbnails.h"
+#include "png_codec.h"
 #include "render/core/image_resize.h"
 #include <glib.h>
-#include <png.h>
-#include <zlib.h>
 #include <algorithm>
 #include <array>
 #include <charconv>
@@ -98,16 +97,6 @@ std::optional<LoadedImageFile> readOne(const fs::path& path,const DesktopThumbna
   }
   return image;
 }
-bool writePng(png_structp png,png_infop info,FILE* file,const LoadedImageFile& image,png_textp text,int count) {
-  if(setjmp(png_jmpbuf(png)))return false;
-  // SUB with RLE halves encode CPU against adaptive filtering and writes smaller files at level 1.
-  png_init_io(png,file);png_set_compression_level(png,1);png_set_filter(png,PNG_FILTER_TYPE_BASE,PNG_FILTER_SUB);
-  png_set_compression_strategy(png,Z_RLE);
-  png_set_IHDR(png,info,image.width,image.height,8,PNG_COLOR_TYPE_RGBA,PNG_INTERLACE_NONE,PNG_COMPRESSION_TYPE_DEFAULT,PNG_FILTER_TYPE_DEFAULT);
-  png_set_text(png,info,text,count);png_write_info(png,info);
-  for(int y=0;y<image.height;++y)png_write_row(png,const_cast<png_bytep>(image.rgba.data()+std::size_t(y)*image.width*4));
-  png_write_end(png,info);return true;
-}
 bool privateDirectory(const fs::path& directory) {
   if(directory.empty())return false;
   std::error_code error;fs::create_directories(directory.parent_path(),error);
@@ -173,18 +162,15 @@ ThumbnailWarm writeDesktopThumbnail(const DesktopThumbnailSource& source,int tie
   if(fd<0)return {.failed=true};
   struct Output {
     const std::string& path;FILE* file;
-    png_structp png=png_create_write_struct(PNG_LIBPNG_VER_STRING,nullptr,pngError,pngWarning);
-    png_infop info=png?png_create_info_struct(png):nullptr;
-    ~Output(){if(png)png_destroy_write_struct(&png,&info);if(file)fclose(file);unlink(path.c_str());}
+    ~Output(){if(file)fclose(file);unlink(path.c_str());}
   } output{temporary,fdopen(fd,"wb")};
   if(!output.file){close(fd);return {.failed=true};}
-  if(!output.png || !output.info)return {.failed=true};
   const std::array<std::string,7> values{source.uri,std::to_string(source.seconds),std::to_string(source.size),
     std::to_string(source.nanoseconds),std::to_string(image.sourceWidth),std::to_string(image.sourceHeight),"Ballpaper"};
   const std::array<const char*,7> keys{"Thumb::URI","Thumb::MTime","Thumb::Size","X-Ballpaper::MTimeNS","Thumb::Image::Width","Thumb::Image::Height","Software"};
   std::array<png_text,7> text{};
   for(std::size_t i=0;i<text.size();++i){text[i].compression=PNG_TEXT_COMPRESSION_NONE;text[i].key=const_cast<char*>(keys[i]);text[i].text=const_cast<char*>(values[i].c_str());}
-  if(!writePng(output.png,output.info,output.file,image,text.data(),text.size()) || fflush(output.file)!=0)return {.failed=true};
+  if(!writeThumbnailPng(output.file,image,text))return {.failed=true};
   const auto length=ftell(output.file);if(length<=0)return {.failed=true};
   if(desktopThumbnailSource(source.path)!=source)return {.failed=true};
   const auto bytes=static_cast<std::uintmax_t>(length);

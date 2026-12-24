@@ -1,4 +1,5 @@
 #include "greeter_publish.h"
+#include "image_limits.h"
 #include <array>
 #include <vector>
 #include <stdexcept>
@@ -57,7 +58,7 @@ void publishGreeterPng(const std::filesystem::path& source,const std::filesystem
   struct stat info{};
   require(!fstat(input.value,&info) && S_ISREG(info.st_mode) && info.st_uid==sourceOwner,
           "Background must be a regular file owned by the requesting user");
-  require(info.st_size>0 && info.st_size<=128*1024*1024,"Background must be at most 128 MiB");
+  require(info.st_size>0 && static_cast<std::uintmax_t>(info.st_size)<=maxImageBytes,"Background must be at most 128 MiB");
   std::vector<unsigned char> data(static_cast<size_t>(info.st_size));
   for(size_t at=0;at<data.size();) {
     const auto n=read(input.value,data.data()+at,data.size()-at);

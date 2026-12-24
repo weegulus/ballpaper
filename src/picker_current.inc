@@ -119,6 +119,14 @@
     rect(*root,x,154,preview,114,rgbHex(appColours.palette.surface),9);
     const std::string path=entry.value(login?"published_image":"image","");
     std::error_code ec;
+    // The export is atomically renamed into place. Keep the periodic mtime
+    // check as a fallback when the directory or file watch is unavailable.
+    if(!login && !lockPreviewWatch && fs::is_directory(fs::path(path).parent_path(),ec)) {
+      lockPreviewWatch=previewWatcher.watch(path,[this,path]{
+        screenPreviewTimes.erase(path);
+        if(automationPage=="screens" && backgroundTargetChoice==0)invalidate();
+      },FileWatcher::WatchTrigger::WriteCompleted);
+    }
     const auto stamp=fs::last_write_time(path,ec);
     if(!ec && screenPreviewTimes[path]!=stamp){invalidateThumbnail(path);screenPreviewTimes[path]=stamp;}
     if(ec || !thumbnail(path,x,154,preview,114,9))icon(x+preview/2-14,197,"photo",28,muted);

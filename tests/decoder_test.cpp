@@ -92,6 +92,15 @@ void jpegThumbnails(ballpaper::RasterDecoder& decoder,const std::filesystem::pat
     check(image && image->width==w && image->height==h && image->rgba==expected,"Scaled JPEG ignored EXIF orientation");
     check(image->sourceWidth==(orientation>=5?height:width) && image->sourceHeight==(orientation>=5?width:height),
       "Rotated JPEG lost source dimensions");
+    if(orientation==6) {
+      auto pixels=full->pixels;int outWidth=width,outHeight=height;
+      applyImageOrientation(pixels,outWidth,outHeight,ImageOrientation::Rotate90);
+      const auto output=root/"rotated.png";
+      ballpaper::exportAdjustedImage(rotatedPath,output,{});
+      const auto exported=decoder.loadFile(output.string(),0,false);
+      check(exported && exported->width==outWidth && exported->height==outHeight && exported->rgba==pixels,
+        "PNG export changed the oriented full-resolution JPEG");
+    }
   }
   const auto square=decoder.loadFile(path.string(),64,true);
   check(square && square->width==64 && square->height==64 && square->sourceWidth==width,"JPEG square crop changed");

@@ -7,11 +7,35 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include <fstream>
+#include <thread>
+#include <fcntl.h>
 
 namespace ballpaper {
 namespace {
 void validateTarget(const std::string& target) {
   if(target!="lockscreen" && target!="greeter")throw std::runtime_error("Background target must be lockscreen or greeter");
+}
+// Independent CLI processes can arrive while the previous consumer is still
+// refreshing. Atomically replacing a single empty file unlinks the older ticket.
+// Keep its descriptor open to distinguish requests even if a process exits.
+std::unique_ptr<SessionLock> latestLock(const fs::path& destination,const fs::path& staging,
+                                        const std::atomic_bool& alive) {
+  const auto ticket=staging/"request";
+  struct Ticket { int fd; ~Ticket(){if(fd>=0)close(fd);} };
+  Ticket request{open(ticket.c_str(),O_CREAT|O_EXCL|O_WRONLY|O_CLOEXEC,0600)};
+  if(request.fd<0)throw std::runtime_error("Cannot queue background request");
+  fs::rename(ticket,destination.string()+".latest");
+  const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(30);
+  while(alive) {
+    auto lock=std::make_unique<SessionLock>(destination.string()+".lock");
+    struct stat info{};
+    if(fstat(request.fd,&info))throw std::runtime_error("Cannot check background request");
+    if(!info.st_nlink)throw BackgroundSuperseded{};
+    if(lock->acquired())return lock;
+    if(std::chrono::steady_clock::now()>=deadline)throw std::runtime_error("Background update timed out");
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+  }
+  throw std::runtime_error("Background export cancelled");
 }
 fs::path preferences(){return settingsPath("backgrounds.toml");}
 Json load(){return readSettings(preferences());}
@@ -116,20 +140,27 @@ void requireBackgroundTarget(const std::string& target) {
   if(!backgroundTargetsStatus()[target].value("enabled",false))
     throw std::runtime_error("Configure your "+target+" to read Ballpaper's image, then enable that background target");
 }
-PreparedBackground::PreparedBackground(const fs::path& source,const std::string& target,const std::atomic_bool& alive,bool adjustments) {
+PreparedBackground::PreparedBackground(const fs::path& source,const std::string& target,const std::atomic_bool& alive,bool adjustments,Busy busy) {
   validateTarget(target);
   if(!alive)throw std::runtime_error("Background export cancelled");
   if(!fs::is_regular_file(source))throw std::runtime_error("Background source must be a local image or video");
   destination=backgroundImagePath(target);fs::create_directories(destination.parent_path());
   fs::permissions(destination.parent_path(),fs::perms::owner_all);
-  lock=std::make_unique<SessionLock>(destination.string()+".lock");
-  if(!lock->acquired())throw std::runtime_error("This background is being updated by another process");
-  if(fs::exists(destination) && !fs::is_regular_file(destination))throw std::runtime_error("Background destination is not an image file");
   std::string temp=(destination.parent_path()/".export-XXXXXX").string();
   if(!mkdtemp(temp.data()))throw std::runtime_error("Cannot stage background image");
   directory=temp;
   try {
-    exportAdjustedImage(source,directory/"image.png",adjustments?loadImageAdjustments(source):ImageAdjustments{});
+    lock=target=="lockscreen" && busy==Busy::KeepLatest
+      ? latestLock(destination,directory,alive)
+      : std::make_unique<SessionLock>(destination.string()+".lock");
+    if(!lock->acquired())throw std::runtime_error("This background is being updated by another process");
+    if(fs::exists(destination) && !fs::is_regular_file(destination))throw std::runtime_error("Background destination is not an image file");
+    const auto edits=adjustments?loadImageAdjustments(source):ImageAdjustments{};
+    const auto staged=directory/"image.png";
+    // Preserve the original bytes only for private lock images. Public login
+    // images must still be rendered without the source's metadata.
+    if(target!="lockscreen" || edits!=ImageAdjustments{} || !copyLockScreenPng(source,staged))
+      exportAdjustedImage(mediaPoster(source,&alive),staged,edits);
     if(!alive)throw std::runtime_error("Background export cancelled");
   }catch(...){std::error_code error;fs::remove_all(directory,error);throw;}
 }
@@ -151,16 +182,18 @@ void PreparedBackground::refreshConsumer(const std::atomic_bool& alive) {
   if(destination!=backgroundImagePath("lockscreen"))return;
   auto args=load().value("lockscreen",Json::object()).value("refresh_argv",std::vector<std::string>{});
   if(args.empty())return;
-  const auto image=snapshot().string();
+  std::string image;
   for(auto& arg:args) {
-    if(arg=="{image}")arg=image;
-    else if(arg=="{image:toml}")arg=Json(image).dump();
+    if(arg!="{image}" && arg!="{image:toml}")continue;
+    if(image.empty())image=snapshot().string();
+    arg=arg=="{image}"?image:Json(image).dump();
   }
   const auto result=runTool(args,std::chrono::seconds(15),&alive);
   if(result.code || result.output.starts_with("error:"))throw std::runtime_error("Lock screen refresh failed: "+(result.error+result.output).substr(0,220));
 }
 fs::path exportBackgroundImage(const fs::path& source,const std::string& target,const std::atomic_bool& alive,bool adjustments) {
-  PreparedBackground prepared(source,target,alive,adjustments);return prepared.commit();
+  PreparedBackground prepared(source,target,alive,adjustments,PreparedBackground::Busy::KeepLatest);
+  return prepared.commit();
 }
 std::string greeterSetupCommand() {
   const auto publisher=trustedPublisher();
@@ -176,8 +209,10 @@ void authorizeGreeterUpdates(const std::atomic_bool& alive) {
 Json setBackgroundImage(const fs::path& source,const std::string& target,const std::atomic_bool& alive,bool adjustments,
                         const std::function<void()>& beforePublish) {
   requireBackgroundTarget(target);
-  PreparedBackground prepared(source,target,alive,adjustments);
+  const auto busy=beforePublish?PreparedBackground::Busy::Reject:PreparedBackground::Busy::KeepLatest;
+  PreparedBackground prepared(source,target,alive,adjustments,busy);
   if(beforePublish)beforePublish();
+  else requireBackgroundTarget(target); // Consent may have changed while waiting.
   if(target=="greeter") {
     const auto path=prepared.commit();
     if(greeterUpdatesReady()) {

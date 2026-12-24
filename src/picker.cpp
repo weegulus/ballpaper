@@ -50,6 +50,7 @@
 #include "transition_shaders.h"
 #include "render/core/shader_program.h"
 #include "core/timer_manager.h"
+#include "core/files/file_watcher.h"
 #include <fstream>
 #include <future>
 #include "core/deferred_call.h"
@@ -199,12 +200,14 @@ public:
     workspaceRows=compositorWorkspaces.rows;
     if(bucketsPage&&workspacePage && (rows!=workspaceRows || error!=compositorWorkspaces.error || connected!=compositorWorkspaces.connected))invalidate();
     instance.dispatch(fds,instancePollIndex);
+    previewEvents.dispatch(fds,previewPollIndex);
   }
 protected:
   void doAddPollFds(std::vector<pollfd>& fds) override {
     if(bucketsPage&&workspacePage)compositorWorkspaces.tick();
     compositorWorkspaces.addFds(fds);
     instancePollIndex=fds.size();instance.addFds(fds);
+    previewPollIndex=previewEvents.addPollFds(fds);
   }
 private:
   Runtime runtime;
@@ -213,6 +216,10 @@ private:
   PickerWindow window;
   Server instance;
   std::size_t instancePollIndex=0;
+  FileWatcher previewWatcher;
+  FileWatchPollSource previewEvents{previewWatcher};
+  FileWatcher::WatchId lockPreviewWatch=0;
+  std::size_t previewPollIndex=0;
   Json activate(const Json& message) {
     if(message.value("command","")!="activate")return failure("Unknown app command");
     const auto requestedView=message.value("view","");

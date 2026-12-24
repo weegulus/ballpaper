@@ -45,6 +45,10 @@ screen exports are enabled. If needed, enable them in **Displays → Lock & Logi
 and keeps the last image. Other hooks and scheduled **Automatic updates** stay
 independent. If both options are on, either can replace the lock screen image.
 
+During rapid changes the hook finishes the current update and keeps only the
+newest pending wallpaper across displays. Turning the hook off drops the queued
+update. Other event hooks continue to run independently.
+
 Each target has its own **Disable image updates** button. Disabling prevents
 future `set` requests, including Library selections and lock-screen portal
 updates. It retains the last exported image and external configuration. To stop
@@ -53,11 +57,40 @@ undo the configuration copied during setup. Locking and login remain enabled.
 The explicit CLI `export` command can still prepare a private image while updates
 are disabled; it does not publish or refresh a consumer.
 
-Still images retain their saved Ballpaper image adjustments. Videos and animated
-images use a static poster frame. These exports do not reproduce desktop transition
-effects or video playback. The consuming application controls display placement
-and fit. Changing an image does not restart a locker, greeter, or desktop session.
-Running consumers may cache an image until their next launch.
+## PNG exports
+
+Ballpaper looks up saved edits using a 64-bit FNV-1a hash of the image's
+canonical absolute path. The hash identifies a file under
+`$XDG_CONFIG_HOME/ballpaper/image-adjustments/` (normally
+`~/.config/ballpaper/image-adjustments/`). Ballpaper checks the source path in
+that file and reads the saved values. It does not hash the image pixels.
+
+- **Direct copy.** For a private lock screen, Ballpaper can copy an upright,
+  static PNG byte for byte, including its metadata. This requires default
+  adjustments (hue 0°, saturation, brightness and contrast 100%, no effects).
+  Saving a reset restores eligibility even if the settings file still exists.
+- **Full export.** Any saved adjustment away from the defaults or any effect
+  makes Ballpaper render the full-resolution image and encode a lossless PNG.
+  Images needing orientation correction, other formats and all public login
+  images also use this path. The encoder preserves transparency and omits
+  the alpha channel only when every pixel is opaque.
+
+Before copying, Ballpaper checks the dimensions and checksums and decodes
+every row from the same bytes it will publish. A broken pixel stream fails
+the export and leaves the previous lock image in place.
+
+Rendered exports use fast PNG compression first. If the file exceeds the
+128 MiB limit, Ballpaper retries with adaptive filtering. If the second
+attempt is still too large, the export fails before replacing the image.
+
+Save edits before selecting a wallpaper for the lock screen. **Export PNG**
+in the editor uses the current draft. Wallpaper portal requests intentionally
+ignore saved edits. Videos and animated images use a static poster frame.
+Desktop transitions and video playback do not carry over.
+
+The **Current image** preview refreshes when the exported file changes.
+The locker or greeter controls placement and fit and may cache the image until
+its next launch. Changing an image does not restart a locker, greeter or desktop session.
 
 ## Automatic screen updates
 
@@ -174,8 +207,9 @@ Other persistent lockers can use a refresh command through `ballpaperctl
 backgrounds refresh-command EXECUTABLE ARG...`. A whole `{image}` argument becomes
 the snapshot path; `{image:toml}` becomes that path quoted as a TOML string.
 Arguments are passed directly, without a shell. Plain `export` never runs the
-command. Failed refresh leaves the stable image unchanged; external side effects
-cannot be rolled back. Snapshots are retained while consumers may reference them.
+command. A refresh command without either placeholder creates no snapshot.
+Failed refresh leaves the stable image unchanged. External side effects cannot
+be rolled back. Snapshots are retained while consumers may reference them.
 
 References: [swaylock](https://www.mankier.com/1/swaylock),
 [Hyprlock](https://wiki.hypr.land/hypr-ecosystem/user/hyprlock/).
@@ -258,6 +292,11 @@ Use this to prepare an image or integrate another application. `set greeter`
 returns `published: true` when it updates the public image. Before permissions
 are set up, it returns `published: false`, `exported_image`, and a shell-quoted
 one-time setup `command`; `set lockscreen` replaces the configured locker's image.
+
+Overlapping lock screen `set` and `export` commands share one pending selection.
+The newest waiting command can wait up to 30 seconds for the current update.
+A superseded command exits successfully with `superseded: true` and
+`published: false` and does not run the refresh command.
 
 The Ballpaper XDG portal backend accepts `lockscreen` and `both` once the lock
 screen target is enabled. It validates and prepares the lock image before changing

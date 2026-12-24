@@ -110,6 +110,52 @@ rendered pixels on two headless displays for Slices and Wall.
 switch, shared shuffle and random timing on two monitors, restart persistence,
 manual choices, pause/stop/resume, independent mode and compact controls.
 
+## Measuring lock screen exports
+
+Compare two Meson release builds with the same compiler, inputs and saved
+settings. Give the test a temporary home and private XDG configuration, cache,
+state and runtime directories. Use `ballpaperctl backgrounds export lockscreen FILE`
+to measure the export without running a wallpaper hook or refreshing a locker.
+The command replaces the lock screen PNG in the selected state directory.
+
+Run `meson test -C build background-exports background-targets` to check
+damaged PNG streams, the large-image compression fallback, competing CLI
+commands and rapid wallpaper changes. The large-image test generates an
+8000 × 6000 image with identical rows that Sub filtering compresses poorly.
+
+For a direct copy, compare the exported bytes with an unadjusted static PNG.
+For a full export, save the following TOML with
+`ballpaperctl image effects FILE edits.toml` in the test environment.
+
+```toml
+hue = 37
+saturation = 118
+brightness = 93
+contrast = 107
+effects = [{kind="warm",amount=22},{kind="vignette",amount=35}]
+```
+
+The table shows median elapsed time and output size for adjusted PNGs on
+an Intel Core i5-12450H with GCC 16.2.1, `-O3`, libpng 1.6.58 and zlib-ng
+in compatibility mode. Green and Galaxy are PNG inputs prepared from
+`CachyOS_GreenSpace.png` and `cachygalaxy99.jpg`. Each build ran once to warm
+up and five times in alternating order on the same CPU core. Timing includes
+startup, decoding, adjustments, encoding, `fsync` and atomic publication.
+
+| Input | stb time | libpng time | stb size | libpng size |
+| --- | ---: | ---: | ---: | ---: |
+| Green 1920×1080 | 819 ms | 366 ms | 3.15 MiB | 2.05 MiB |
+| Green 3840×2160 | 2600 ms | 1353 ms | 9.94 MiB | 6.42 MiB |
+| Galaxy 1920×1080 | 766 ms | 367 ms | 6.44 MiB | 3.75 MiB |
+| Galaxy 3840×2160 | 3783 ms | 1649 ms | 26.30 MiB | 16.13 MiB |
+
+Compare dimensions and every decoded RGBA byte outside the timed interval.
+All four adjusted outputs matched the stb reference and differed from their
+originals. Results vary with image content and the compression library.
+Level 0 encoded faster but used 23.74 MiB for each opaque 4K image. Level 1
+with the Sub filter and run-length encoding kept the files smaller across
+these inputs and a solid-colour control.
+
 ## Composable picker effects
 
 ```sh

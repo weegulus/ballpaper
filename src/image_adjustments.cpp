@@ -78,7 +78,10 @@ void adjustImagePixels(std::span<std::uint8_t> rgba, const ImageAdjustments& set
       // Two sliding box passes, O(pixels), retaining the original alpha channel.
       for(int pass=0;pass<2;++pass) {
         const int lines=pass?width:height,length=pass?height:width;
-        auto offset=[&](int line,int at){return static_cast<std::size_t>(pass?at*width+line:line*width+at)*4;};
+        auto offset=[&](int line,int at){
+          const auto row=static_cast<std::size_t>(pass?at:line);
+          return (row*width+(pass?line:at))*4;
+        };
         for(int line=0;line<lines;++line) {
           std::array<unsigned,3> sum{};int first=0,last=-1;
           for(int at=0;at<length;++at) {

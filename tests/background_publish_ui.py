@@ -94,6 +94,7 @@ try:
     click(600,490) # Set login image, still inside the Library.
     click(490,313)
     wait_for(lambda:(state/'greeter.png').exists(),'No prepared image')
+    greeter_original=(state/'greeter.png').read_bytes()
     time.sleep(.5)
     if trusted_helper:
         shot('one-time-permission-command')
@@ -137,6 +138,7 @@ try:
     click(890,694) # Explicit file chooser fallback.
     wait_for(lambda:(state/'lockscreen.png').exists(),'Setup chooser did not export the selected image')
     original=(state/'lockscreen.png').read_bytes()
+    assert original==image.read_bytes(), 'Unadjusted PNG was re-encoded'
     shot('setup-image-selected')
     click(450,472)
     assert not ctl('backgrounds','status')['lockscreen']['enabled'], 'Disable did not stop updates'
@@ -217,7 +219,7 @@ try:
     assert ctl('schedule','list')['rules'][1]==login
     click(905,99);click(635,483)
     assert ctl('schedule','list')['rules'][1]['path']==str(second)
-    assert (state/'greeter.png').read_bytes()==original
+    assert (state/'greeter.png').read_bytes()==greeter_original
     assert ctl('status')['outputs'][0].get('current')==desktop
     assert not ctl('backgrounds','status')['greeter']['automatic']
     # Apply desktop wallpapers only after the screen-only checks above.
@@ -252,7 +254,16 @@ argv = ["ballpaperctl", "backgrounds", "set", "lockscreen", "{path}"]'''
     assert lock.stat().st_mtime_ns==stamp, 'Restoring the desktop triggered a wallpaper hook'
     ctl('apply',second)
     wait_for(lambda:lock.read_bytes()!=original,'Desktop wallpaper did not update the lock screen')
+    started=time.monotonic()
     wait_for(lambda:preview_matches((200,100,20)),'Current image did not refresh after restart')
+    print('Lock preview refresh after export (ms):',round((time.monotonic()-started)*1000))
+    # The first image now has saved edits, so the hook must render it instead of copying it.
+    edits=ARTIFACTS/'edits.toml'
+    write_data(edits,dict(effects=[dict(kind='invert',amount=100)]))
+    ctl('image','effects',str(image),str(edits))
+    ctl('apply',image)
+    wait_for(lambda:preview_matches((215,145,85)),'Lock preview ignored saved effects')
+    assert lock.read_bytes()!=original and image.read_bytes()==original
     click(927,323)
     assert not hooks.exists()
     assert not marker.exists() and app.poll() is None

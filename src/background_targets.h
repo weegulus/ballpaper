@@ -3,6 +3,7 @@
 #include "process.h"
 #include <memory>
 #include <functional>
+#include <stdexcept>
 
 namespace ballpaper {
 fs::path backgroundImagePath(const std::string& target);
@@ -13,10 +14,14 @@ void configureBackgroundAutomation(const std::string& target, bool enabled);
 void authorizeGreeterUpdates(const std::atomic_bool& alive);
 void configureBackgroundRefresh(const std::vector<std::string>& argv);
 void requireBackgroundTarget(const std::string& target);
+struct BackgroundSuperseded : std::runtime_error {
+  BackgroundSuperseded() : std::runtime_error("A newer background request replaced this one") {}
+};
 class PreparedBackground {
 public:
+  enum class Busy { Reject, KeepLatest };
   PreparedBackground(const fs::path& source, const std::string& target,
-                     const std::atomic_bool& alive, bool adjustments);
+                     const std::atomic_bool& alive, bool adjustments, Busy busy = Busy::Reject);
   ~PreparedBackground();
   fs::path commit();
   void refreshConsumer(const std::atomic_bool& alive);

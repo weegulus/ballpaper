@@ -76,7 +76,7 @@ community_sources = files(
   'data/transitions/community/workspace-venetian-blinds.glsl')
 community_header = custom_target('community-shaders', input: community_sources, output: 'community_shaders.h',
   command: [find_program('python3'), files('scripts/embed_shaders.py'), '@OUTPUT@', '@INPUT@'])
-native = static_library('ballpaper-native', 'src/runtime.cpp', 'src/decoder.cpp', 'src/desktop_thumbnails.cpp', 'src/thumbnail_warmer.cpp', 'src/background_targets.cpp', 'src/background_schedule.cpp', 'src/greeter_publish.cpp', 'src/desktop_launcher.cpp', 'src/transition.cpp', 'src/custom_transition.cpp', 'src/selection_effect.cpp', 'src/studio_transition.cpp', 'src/particle_swarm.cpp', studio_header, 'src/community_transition.cpp', community_header,
+native = static_library('ballpaper-native', 'src/runtime.cpp', 'src/decoder.cpp', 'src/png_codec.cpp', 'src/desktop_thumbnails.cpp', 'src/thumbnail_warmer.cpp', 'src/background_targets.cpp', 'src/background_schedule.cpp', 'src/greeter_publish.cpp', 'src/desktop_launcher.cpp', 'src/transition.cpp', 'src/custom_transition.cpp', 'src/selection_effect.cpp', 'src/studio_transition.cpp', 'src/particle_swarm.cpp', studio_header, 'src/community_transition.cpp', community_header,
   dependencies: [noctalia_ui_dep, dependency('libwebp'), dependency('libturbojpeg', version: '>=2.0'), dependency('libpng'), dependency('zlib'), common_dep])
 native_dep = declare_dependency(link_with: native,
   dependencies: [noctalia_ui_dep, dependency('libwebp'), dependency('libturbojpeg', version: '>=2.0'), dependency('libpng'), common_dep])
@@ -123,6 +123,8 @@ test('webp-isa-flags', find_program('python3'),
   depends: webp_pixels)
 test('desktop-thumbnails', executable('desktop-thumbnails-test', 'tests/desktop_thumbnails_test.cpp', dependencies: native_dep))
 test('thumbnail-warmer', executable('thumbnail-warmer-test', 'tests/thumbnail_warmer_test.cpp', dependencies: native_dep))
+test('background-exports', find_program('python3'), args: [files('tests/background_exports.py'), ballpaper_ctl],
+  depends: ballpaper_helper, timeout: 120)
 test('background-targets', executable('background-targets-test', 'tests/background_targets_test.cpp', dependencies: native_dep), depends: ballpaper_helper)
 executable('greeter-accounts-fixture', 'tests/greeter_accounts_fixture.cpp', dependencies: [dependency('gio-2.0'), dependency('threads')])
 test('helpers-palettes-providers', executable('core-test', 'tests/core_test.cpp', dependencies: common_dep))

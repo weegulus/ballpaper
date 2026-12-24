@@ -11,7 +11,15 @@ public:
   void tick();
   Json status() const;
 private:
-  struct Running {std::unique_ptr<Child> child;std::chrono::steady_clock::time_point deadline;};
+  void reap();
+  bool canStartLockScreen() const;
+  void start(const std::vector<std::string>& args, bool lockScreen);
+  struct Running {
+    std::unique_ptr<Child> child;
+    std::chrono::steady_clock::time_point deadline;
+    bool lockScreen;
+  };
+  std::vector<std::string> pendingLockScreen;
   std::vector<Running> running;
   std::string error;
 };

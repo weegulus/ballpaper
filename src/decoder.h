@@ -42,4 +42,6 @@ ThumbnailWarm warmThumbnail(const fs::path& source, int targetSize, ThumbnailWri
 std::uintmax_t thumbnailCacheBytes(int targetSize);
 // Export the same full-resolution pixels as the preview, without replacing files.
 void exportAdjustedImage(const fs::path& source,const fs::path& destination,const ImageAdjustments& settings);
+// Copy a static PNG into private lock screen staging, or request the normal exporter.
+bool copyLockScreenPng(const fs::path& source,const fs::path& staging);
 }

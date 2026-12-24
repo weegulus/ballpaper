@@ -1,4 +1,6 @@
 #include "decoder.h"
+#include "image_limits.h"
+#include "png_codec.h"
 #include "desktop_thumbnails.h"
 #include "providers.h"
 #include "process.h"
@@ -21,8 +23,6 @@
 #define STBI_ONLY_JPEG
 #define STBI_MAX_DIMENSIONS 32768
 #include <stb/stb_image.h>
-#define STB_IMAGE_WRITE_IMPLEMENTATION
-#include <stb/stb_image_write.h>
 #include <webp/decode.h>
 #include <webp/encode.h>
 #include <turbojpeg.h>
@@ -33,8 +33,6 @@
 
 namespace ballpaper {
 namespace {
-constexpr std::size_t maxFile = 128 * 1024 * 1024;
-constexpr std::size_t maxImagePixels = 64 * 1024 * 1024;
 // Small WebP thumbnails avoid decoding a multi-megapixel source on every grid visit. At about
 // 90–130 KB per 1024 px thumbnail, the per-size budget holds roughly 1,500–2,200 wallpapers
 // (raw RGBA held about 90). Source metadata and decode options invalidate the cache naturally.
@@ -50,7 +48,7 @@ std::optional<LoadedImageFile> decodeJpegScaled(const std::vector<std::uint8_t>&
   if(!decoder.handle)return {};
   int width=0,height=0,subsampling=0,colourspace=0;
   if(tjDecompressHeader3(decoder.handle,bytes.data(),bytes.size(),&width,&height,&subsampling,&colourspace)!=0)return {};
-  if(width<=0 || height<=0 || width>32768 || height>32768 || std::size_t(width)>maxImagePixels/std::size_t(height)
+  if(!validImageDimensions(width,height)
       || std::max(width,height)<=target || colourspace==TJCS_CMYK || colourspace==TJCS_YCCK)return {};
   const auto extent=fitImageWithin(width,height,target,target);
   int count=0;const auto* factors=tjGetScalingFactors(&count);
@@ -80,7 +78,7 @@ std::optional<LoadedImageFile> decodeWebpScaled(const std::vector<std::uint8_t>&
   WebPDecoderConfig config;
   if(!WebPInitDecoderConfig(&config) || WebPGetFeatures(bytes.data(),bytes.size(),&config.input)!=VP8_STATUS_OK)return {};
   const int width=config.input.width,height=config.input.height;
-  if(width<=0 || height<=0 || width>32768 || height>32768 || std::size_t(width)>maxImagePixels/std::size_t(height))return {};
+  if(!validImageDimensions(width,height))return {};
   if(std::max(width,height)<=target)return {};
   const auto extent=fitImageWithin(width,height,target,target);
   LoadedImageFile image{std::vector<std::uint8_t>(std::size_t(extent.width)*extent.height*4),extent.width,extent.height,width,height};
@@ -216,7 +214,7 @@ std::expected<LoadedImageFile,std::string> decodeThumbnailSource(RasterDecoder& 
   std::ifstream file(source, std::ios::binary | std::ios::ate);
   if (!file) return std::unexpected("Cannot open image: " + label);
   const auto length = file.tellg();
-  if (length <= 0 || length > static_cast<std::streamoff>(maxFile))
+  if (length <= 0 || length > static_cast<std::streamoff>(maxImageBytes))
     return std::unexpected("Empty or oversized image file");
   std::vector<std::uint8_t> bytes(static_cast<std::size_t>(length));
   file.seekg(0);
@@ -280,14 +278,13 @@ std::expected<LoadedImageFile,std::string> decodeThumbnailSource(RasterDecoder& 
 }
 std::expected<DecodedRasterImage, std::string>
 RasterDecoder::decode(const std::uint8_t* data, std::size_t size, std::size_t maxPixels) {
-  if (!data || !size || size > maxFile) return std::unexpected("Empty or oversized image");
+  if (!data || !size || size > maxImageBytes) return std::unexpected("Empty or oversized image");
   const bool webp = size >= 12 && std::memcmp(data, "RIFF", 4) == 0 && std::memcmp(data + 8, "WEBP", 4) == 0;
   int width = 0, height = 0, channels = 0;
   const bool valid = webp ? WebPGetInfo(data, size, &width, &height)
     : stbi_info_from_memory(data, static_cast<int>(size), &width, &height, &channels);
   const auto limit = maxPixels ? std::min(maxPixels, maxImagePixels) : maxImagePixels;
-  if (!valid || width <= 0 || height <= 0 || width > 32768 || height > 32768
-      || static_cast<std::size_t>(width) > limit / static_cast<std::size_t>(height))
+  if (!valid || !validImageDimensions(width,height,limit))
     return std::unexpected("Invalid image or image exceeds the 64-megapixel limit");
   DecodedRasterImage result{{}, width, height};
   if (webp) {
@@ -402,6 +399,30 @@ std::uintmax_t thumbnailCacheBytes(int targetSize) {
     if(item.path().extension()==".png"){const auto size=item.file_size(error);if(!error)bytes+=size;}
   return bytes;
 }
+bool copyLockScreenPng(const fs::path& source,const fs::path& staging) {
+  if(lower(source.extension().string())!=".png")return false;
+  std::ifstream input(source,std::ios::binary|std::ios::ate);
+  const auto size=input.tellg();
+  if(size<45 || size>static_cast<std::streamoff>(maxImageBytes))return false;
+  std::string bytes(static_cast<std::size_t>(size),'\0');
+  input.seekg(0);
+  if(!input.read(bytes.data(),size))return false;
+  const auto* data=reinterpret_cast<const std::uint8_t*>(bytes.data());
+  if(!isPng(data,bytes.size()) || exifOrientation(data,bytes.size())!=ImageOrientation::Normal)return false;
+  // APNGs need a poster. libpng validates the complete static stream below,
+  // including checksums and the pixel data, before we stage the original bytes.
+  for(std::size_t pos=8;bytes.size()-pos>=12;) {
+    const auto length=png_get_uint_32(data+pos);
+    if(length>bytes.size()-pos-12)break;
+    const auto chunk=std::string_view(bytes).substr(pos+4,4);
+    if(chunk=="acTL")return false;
+    if(chunk=="IEND")break;
+    pos+=length+12;
+  }
+  if(!validPngPixels(bytes))throw std::runtime_error("Invalid lock screen PNG");
+  writeFileAtomic(staging,bytes);
+  return true;
+}
 void exportAdjustedImage(const fs::path& source,const fs::path& destination,const ImageAdjustments& settings) {
   if(lower(destination.extension().string())!=".png")throw std::runtime_error("Export destination must end in .png");
   if(fs::exists(destination))throw std::runtime_error("Export destination already exists");
@@ -410,12 +431,13 @@ void exportAdjustedImage(const fs::path& source,const fs::path& destination,cons
   const auto parent=fs::absolute(destination).parent_path();fs::create_directories(parent);
   std::string temporary=(parent/".ballpaper-export-XXXXXX").string();const int fd=mkstemp(temporary.data());
   if(fd<0)throw std::runtime_error("Cannot create exported image");
-  struct File {int fd;std::string path;bool okay=true;~File(){close(fd);unlink(path.c_str());}} file{fd,temporary};
-  const auto callback=+[](void* context,void* bytes,int size){
-    auto& file=*static_cast<File*>(context);const auto* data=static_cast<const char*>(bytes);int offset=0;
-    while(offset<size){const auto count=write(file.fd,data+offset,size-offset);if(count<0 && errno==EINTR)continue;if(count<=0){file.okay=false;return;}offset+=count;}
-  };
-  if(!stbi_write_png_to_func(callback,&file,image->width,image->height,4,image->rgba.data(),image->width*4) || !file.okay || fsync(fd)!=0)throw std::runtime_error("Cannot write exported PNG");
+  struct File {
+    FILE* stream;
+    const std::string& path;
+    ~File(){if(stream)fclose(stream);unlink(path.c_str());}
+  } file{fdopen(fd,"wb"),temporary};
+  if(!file.stream){close(fd);throw std::runtime_error("Cannot open exported PNG");}
+  if(!writeExportPng(file.stream,*image) || fsync(fd)!=0)throw std::runtime_error("Cannot write exported PNG");
   // link() is an atomic no-replace publication in the destination directory.
   if(link(temporary.c_str(),fs::absolute(destination).c_str())!=0)throw std::runtime_error("Could not publish PNG; destination may already exist");
 }

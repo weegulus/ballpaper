@@ -5,7 +5,7 @@
 #include <toml++/toml.hpp>
 namespace ballpaper {
 namespace {
-constexpr std::size_t maxEventHooks=16;
+constexpr std::size_t maxEventHooks=16, maxRunningHooks=8;
 const Json lockScreenHook{{"event","wallpaper"},{"argv",{"ballpaperctl","backgrounds","set","lockscreen","{path}"}}};
 // Keep this block literal. The general TOML formatter sorts keys and chooses its own quotes.
 const std::string lockScreenHookToml=R"([[hooks]]
@@ -109,28 +109,52 @@ void setLockScreenWallpaperHook(bool enabled) {
   if(parseSettings(text)!=expected)throw std::runtime_error("Could not safely edit hooks.toml");
   writeFileAtomic(path,text);
 }
+void EventHooks::start(const std::vector<std::string>& args,bool lockScreen) {
+  running.push_back({std::make_unique<Child>(args,"/dev/null","/dev/null"),
+                     std::chrono::steady_clock::now()+std::chrono::seconds(15),lockScreen});
+}
+bool EventHooks::canStartLockScreen() const {
+  return running.size()<maxRunningHooks && std::ranges::none_of(running,&Running::lockScreen);
+}
 void EventHooks::emit(const std::string& event,const std::string& output,const Json& assignment) {
   try {
     const auto path=settingsPath("hooks.toml");if(!fs::exists(path))return;
     const auto config=readSettings(path);validateEventHooks(config);
+    reap();
     for(const auto& hook:config.value("hooks",Json::array()))if(hook.at("event")==event) {
-      tick();if(running.size()>=8)throw std::runtime_error("Too many running event hooks");
       auto args=hook.at("argv").get<std::vector<std::string>>();
       // Each placeholder is a whole argument; wallpaper names are never shell code.
       for(auto& arg:args) {
         if(arg=="{path}")arg=assignment.value("path","");else if(arg=="{output}")arg=output;
         else if(arg=="{event}")arg=event;else if(arg=="{mode}")arg=assignment.value("mode","");
       }
-      running.push_back({std::make_unique<Child>(args,"/dev/null","/dev/null"),std::chrono::steady_clock::now()+std::chrono::seconds(15)});
+      if(isLockScreenHook(hook)) {
+        // All outputs share one lock image. Keep just the last selection while busy.
+        pendingLockScreen.clear();
+        if(canStartLockScreen())start(args,true);
+        else pendingLockScreen=std::move(args);
+      }else if(running.size()<maxRunningHooks)start(args,false);
+      else error="Too many running event hooks";
     }
   }catch(const std::exception& e){error=e.what();}
 }
-void EventHooks::tick() {
+void EventHooks::reap() {
   std::erase_if(running,[&](auto& job){
     if(const auto code=job.child->poll()){if(*code)error="Event hook exited with status "+std::to_string(*code);return true;}
     if(std::chrono::steady_clock::now()>=job.deadline){job.child->stop();error="Event hook exceeded 15 seconds";return true;}
     return false;
   });
 }
-Json EventHooks::status() const {return {{"running",running.size()},{"error",error}};}
+void EventHooks::tick() {
+  reap();
+  if(pendingLockScreen.empty() || !canStartLockScreen())return;
+  try {
+    // The user may have disabled the hook while the previous export was busy.
+    if(lockScreenWallpaperHookEnabled())start(pendingLockScreen,true);
+  }catch(const std::exception& e){error=e.what();}
+  pendingLockScreen.clear();
+}
+Json EventHooks::status() const {
+  return {{"running",running.size()},{"lockscreen_pending",!pendingLockScreen.empty()},{"error",error}};
+}
 }
