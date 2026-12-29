@@ -184,7 +184,13 @@ and run those commands in your own terminal. They configure:
 - `lockscreen.wallpaper` to Ballpaper's exported image path;
 - `lockscreen.blurred_desktop = false`, so desktop capture does not replace it;
 - Ballpaper's refresh command, so later image changes update Noctalia's cached
-  wallpaper using a new, durable snapshot path.
+  wallpaper using a path based on the exported PNG's contents.
+
+After Noctalia accepts the snapshot and Ballpaper saves `lockscreen.png`,
+Ballpaper keeps the active `lockscreen-<hash>.png` and removes older snapshots
+from its backgrounds directory. The first successful update also clears snapshots
+from earlier versions. Reapplying the same image uses the same path. Point other
+programs at `lockscreen.png` if they need a permanent path.
 
 The generated instructions include the actual XDG path for your account. They
 are also available with `ballpaperctl backgrounds setup noctalia`. Ballpaper
@@ -209,7 +215,8 @@ the snapshot path; `{image:toml}` becomes that path quoted as a TOML string.
 Arguments are passed directly, without a shell. Plain `export` never runs the
 command. A refresh command without either placeholder creates no snapshot.
 Failed refresh leaves the stable image unchanged. External side effects cannot
-be rolled back. Snapshots are retained while consumers may reference them.
+be rolled back, so a failed refresh leaves both the old and attempted snapshots
+in place. Plain exports and custom lockers do not trigger snapshot cleanup.
 
 References: [swaylock](https://www.mankier.com/1/swaylock),
 [Hyprlock](https://wiki.hypr.land/hypr-ecosystem/user/hyprlock/).

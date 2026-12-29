@@ -7,6 +7,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include <fstream>
+#include <string_view>
 #include <thread>
 #include <fcntl.h>
 
@@ -14,6 +15,22 @@ namespace ballpaper {
 namespace {
 void validateTarget(const std::string& target) {
   if(target!="lockscreen" && target!="greeter")throw std::runtime_error("Background target must be lockscreen or greeter");
+}
+// Called under the publication lock. A failed removal can wait for the next
+// refresh and must not turn an already committed update into a failure.
+void pruneLockSnapshots(const fs::path& active) {
+  constexpr std::string_view prefix="lockscreen-",suffix=".png";
+  std::error_code error;
+  for(fs::directory_iterator it(active.parent_path(),error),end;!error && it!=end;it.increment(error)) {
+    const auto& path=it->path();
+    if(path==active)continue;
+    const auto name=path.filename().string();
+    if(name.size()!=prefix.size()+64+suffix.size() || !name.starts_with(prefix) || !name.ends_with(suffix))continue;
+    const auto hash=std::string_view(name).substr(prefix.size(),64);
+    if(hash.find_first_not_of("0123456789abcdef")!=std::string_view::npos)continue;
+    std::error_code ignored;
+    if(fs::is_regular_file(it->symlink_status(ignored)))unlink(path.c_str());
+  }
 }
 // Independent CLI processes can arrive while the previous consumer is still
 // refreshing. Atomically replacing a single empty file unlinks the older ticket.
@@ -171,16 +188,20 @@ fs::path PreparedBackground::snapshot() {
   while(input.read(bytes,sizeof(bytes)) || input.gcount())g_checksum_update(hash,reinterpret_cast<const guchar*>(bytes),input.gcount());
   if(!input.eof())throw std::runtime_error("Cannot read background snapshot");
   const auto path=destination.parent_path()/(destination.stem().string()+"-"+std::string(g_checksum_get_string(hash))+".png");
-  if(link((directory/"image.png").c_str(),path.c_str()) && errno!=EEXIST)throw std::runtime_error("Cannot preserve background snapshot");
+  if(link((directory/"image.png").c_str(),path.c_str()) &&
+     (errno!=EEXIST || !fs::is_regular_file(fs::symlink_status(path))))
+    throw std::runtime_error("Cannot preserve background snapshot");
   return path;
 }
 fs::path PreparedBackground::commit() {
   fs::rename(directory/"image.png",destination);
+  if(!noctaliaSnapshot.empty())pruneLockSnapshots(noctaliaSnapshot);
   return destination;
 }
 void PreparedBackground::refreshConsumer(const std::atomic_bool& alive) {
   if(destination!=backgroundImagePath("lockscreen"))return;
-  auto args=load().value("lockscreen",Json::object()).value("refresh_argv",std::vector<std::string>{});
+  const auto config=load().value("lockscreen",Json::object());
+  auto args=config.value("refresh_argv",std::vector<std::string>{});
   if(args.empty())return;
   std::string image;
   for(auto& arg:args) {
@@ -190,6 +211,8 @@ void PreparedBackground::refreshConsumer(const std::atomic_bool& alive) {
   }
   const auto result=runTool(args,std::chrono::seconds(15),&alive);
   if(result.code || result.output.starts_with("error:"))throw std::runtime_error("Lock screen refresh failed: "+(result.error+result.output).substr(0,220));
+  // Custom lockers may retain multiple snapshot paths. Noctalia replaces one.
+  if(config.value("consumer","")=="noctalia")noctaliaSnapshot=image;
 }
 fs::path exportBackgroundImage(const fs::path& source,const std::string& target,const std::atomic_bool& alive,bool adjustments) {
   PreparedBackground prepared(source,target,alive,adjustments,PreparedBackground::Busy::KeepLatest);

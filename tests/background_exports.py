@@ -41,6 +41,10 @@ class BackgroundExports(unittest.TestCase):
         return subprocess.run([CTL, "backgrounds", "export", target, path],
                               env=self.env, capture_output=True, text=True, timeout=120)
 
+    def ctl(self, *args):
+        subprocess.run([CTL, "backgrounds", *args], env=self.env, check=True,
+                       stdout=subprocess.DEVNULL, timeout=5)
+
     def test_invalid_pixels_preserve_lock_image(self):
         good = self.root / "good.png"
         row = b"\0" + b"abc" * 2
@@ -64,14 +68,59 @@ class BackgroundExports(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertEqual(lock.read_bytes(), previous)
 
-    def test_latest_pending_selection_wins(self):
-        def ctl(*args):
-            subprocess.run([CTL, "backgrounds", *args], env=self.env, check=True,
-                           stdout=subprocess.DEVNULL, timeout=5)
+    def test_noctalia_cleans_up_only_after_successful_refresh(self):
+        capture = self.root / "wallpaper"
+        refresh = ("refresh-command", sys.executable, "-c",
+                   "import sys; open(sys.argv[1], 'w').write(sys.argv[2])", capture, "{image:toml}")
+        self.ctl("select", "lockscreen", "noctalia")
+        self.ctl(*refresh)
+        self.ctl("enable", "lockscreen")
+        source = self.root / "source.png"
+        source.write_bytes(png(1, 1, zlib.compress(b"\0abc")))
+        self.ctl("set", "lockscreen", source)
+        first = Path(json.loads(capture.read_text()))
+        original = first.read_bytes()
+        stable = self.backgrounds / "lockscreen.png"
 
-        ctl("select", "lockscreen", "custom")
-        ctl("enable", "lockscreen")
-        ctl("refresh-command", sys.executable, "-c", "pass")
+        # A failed command may already have passed the new path to the locker.
+        self.ctl("refresh-command", sys.executable, "-c", "print('error: failed')", "{image}")
+        source.write_bytes(png(1, 1, zlib.compress(b"\0def")))
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.ctl("set", "lockscreen", source)
+        self.assertEqual(stable.read_bytes(), original)
+        self.assertEqual(first.read_bytes(), original)
+        backlog = set(self.backgrounds.glob("lockscreen-*.png"))
+        self.assertEqual(len(backlog), 2)
+
+        self.export("lockscreen", source).check_returncode()
+        self.ctl("refresh-command", sys.executable, "-c", "pass")
+        self.ctl("set", "lockscreen", source)
+        self.assertEqual(set(self.backgrounds.glob("lockscreen-*.png")), backlog)
+
+        unrelated = self.backgrounds / "lockscreen-personal.png"
+        unrelated.write_bytes(b"keep")
+        link = self.backgrounds / ("lockscreen-" + "a" * 64 + ".png")
+        link.symlink_to(unrelated)
+        directory = self.backgrounds / ("lockscreen-" + "b" * 64 + ".png")
+        directory.mkdir()
+        self.ctl(*refresh)
+        source.write_bytes(png(1, 1, zlib.compress(b"\0ghi")))
+        self.ctl("set", "lockscreen", source)
+        current = Path(json.loads(capture.read_text()))
+        self.assertNotIn(current, backlog)
+        self.assertEqual(set(self.backgrounds.glob("lockscreen-*.png")), {current, unrelated, link, directory})
+        self.assertTrue(link.is_symlink())
+        self.assertEqual(unrelated.read_bytes(), b"keep")
+        self.assertEqual(stable.read_bytes(), source.read_bytes())
+        self.assertEqual(current.read_bytes(), stable.read_bytes())
+        self.ctl("set", "lockscreen", source)
+        self.assertEqual(Path(json.loads(capture.read_text())), current)
+        self.assertEqual(current.read_bytes(), stable.read_bytes())
+
+    def test_latest_pending_selection_wins(self):
+        self.ctl("select", "lockscreen", "custom")
+        self.ctl("enable", "lockscreen")
+        self.ctl("refresh-command", sys.executable, "-c", "pass")
         self.backgrounds.mkdir(parents=True, exist_ok=True)
         ticket = self.backgrounds / "lockscreen.png.latest"
         processes = []

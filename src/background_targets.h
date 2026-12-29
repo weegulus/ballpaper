@@ -27,7 +27,7 @@ public:
   void refreshConsumer(const std::atomic_bool& alive);
   fs::path snapshot();
 private:
-  fs::path destination, directory;
+  fs::path destination, directory, noctaliaSnapshot;
   std::unique_ptr<SessionLock> lock;
 };
 // Export is compositor-independent. Greeter publication uses a separate,
