@@ -32,18 +32,19 @@ void validate(const ImageAdjustments& s) {
 }
 Json imageAdjustmentsJson(const ImageAdjustments& s) {
   validate(s);
-  Json result{{"hue",s.hue},{"saturation",s.saturation},{"brightness",s.brightness},{"contrast",s.contrast}};
+  Json result{{"enabled",s.enabled},{"hue",s.hue},{"saturation",s.saturation},{"brightness",s.brightness},{"contrast",s.contrast}};
   if(!s.effects.empty()){result["effects"]=Json::array();for(const auto& effect:s.effects)result["effects"].push_back({{"kind",effect.kind},{"amount",effect.amount}});}
   return result;
 }
 ImageAdjustments parseImageAdjustments(const Json& data) {
   ImageAdjustments result{data.value("hue",0),data.value("saturation",100),data.value("brightness",100),data.value("contrast",100)};
+  result.enabled = data.value("enabled", true);
   if(data.contains("effects")){if(!data["effects"].is_array())throw std::runtime_error("Image effects must be an array");for(const auto& effect:data["effects"])result.effects.push_back({effect.at("kind"),effect.value("amount",100)});}
   validate(result); return result;
 }
 ImageAdjustments loadImageAdjustments(const fs::path& source) {
   const auto path = adjustmentSettingsPath(source);
-  if (!fs::exists(path)) return {};
+  if (!fs::exists(path)) return {.enabled = false};
   if (fs::file_size(path)>65536)throw std::runtime_error("Image adjustments file is too large");
   const auto data = readSettings(path);
   if (data.at("version") != 1 || data.at("source") != sourcePath(source).string())
@@ -56,7 +57,7 @@ void saveImageAdjustments(const fs::path& source, const ImageAdjustments& settin
 }
 void adjustImagePixels(std::span<std::uint8_t> rgba, const ImageAdjustments& settings,int width,int height) {
   validate(settings);
-  if (settings == ImageAdjustments{}) return;
+  if (!settings.changesPixels()) return;
   for (std::size_t i = 0; i + 3 < rgba.size(); i += 4) {
     auto c = hsv(rgba[i]/255.F, rgba[i+1]/255.F, rgba[i+2]/255.F);
     c.hue = std::fmod(c.hue + settings.hue/360.F + 1, 1.F);

@@ -887,7 +887,7 @@ of the palette against your wallpaper. Use **Choose colours** to try another the
 ![Theme colours showing light and dark desktop previews side by side over the fjord](website/assets/screenshots/theme-colours.webp)
 
 To copy your Noctalia wallpaper themes, open **Theme colours → Palette → Import / save →
-Import Noctalia wallpaper themes**. This imports saved themes and their wallpaper
+Import from Noctalia**. This imports saved themes and their wallpaper
 associations once; it does not require Noctalia to be running. You can also reach
 this from **Theme updates → Import Noctalia themes…**.
 
@@ -927,7 +927,10 @@ Theme errors do not undo successful wallpaper changes.
 ### Adjusting an image to your theme
 
 Select a still image and open **Theme colours → Image adjustments**, or press **I** in the Library.
-The dedicated image page previews hue, saturation, brightness and contrast edits.
+Set **Enable Adjustment?** to **On** to preview hue, saturation, brightness and contrast edits.
+Save remembers the setting for this image. Disabling adjustments keeps your
+edits so you can enable them again later. If you leave with unsaved changes,
+choose **Save**, **Don't Save** or **Cancel** to keep editing.
 **Show original** compares against the source; **Reset adjustments** previews a
 neutral edit and **Revert** returns to the saved settings.
 
@@ -943,9 +946,9 @@ neutral images need manual adjustment because there is no dominant hue to shift.
 **Save** stores settings for the image; **Save & apply** also selects it as the
 wallpaper. The original file is never rewritten. Settings live in
 `~/.config/ballpaper/image-adjustments/` and apply to local library previews and
-future wallpaper selections, including rotation and restart restoration. Leaving
-the editor discards unsaved edits. Video adjustment and exporting edited image
-files are not supported. Palette generation still samples the original image.
+future wallpaper selections, including rotation and restart restoration.
+**Export PNG** writes an edited copy beside the original. Adjustments support
+still images only. Palette generation still samples the original image.
 
 State lives in `$XDG_STATE_HOME/ballpaper/` (normally `~/.local/state/ballpaper/`).
 `state.json` stores wallpaper assignments; `palette.json` stores both colour modes.

@@ -12,7 +12,7 @@ int main() {
   try {
     const auto source=fs::path(directory)/"image.png";
     std::ofstream(source)<<"original";
-    require(loadImageAdjustments(source)==ImageAdjustments{},"Unedited image changed");
+    require(!loadImageAdjustments(source).enabled,"Unedited image changed");
     const ImageAdjustments edit{120,80,90,110};
     saveImageAdjustments(source,edit);
     require(loadImageAdjustments(source)==edit,"Adjustments did not persist");
@@ -25,6 +25,12 @@ int main() {
     require(rejected && loadImageAdjustments(source)==edit,"Invalid values overwrote settings");
     std::vector<std::uint8_t> pixels{255,0,0,128,0,255,0,255,128,128,128,0};
     const auto unchanged=pixels;
+    auto disabled=edit; disabled.enabled=false;
+    saveImageAdjustments(source,disabled);
+    require(loadImageAdjustments(source)==disabled,"Disabled settings lost");
+    adjustImagePixels(pixels,loadImageAdjustments(source));
+    require(pixels==unchanged,"Disabled edits changed pixels");
+    require(parseImageAdjustments(Json{{"hue",120}}).enabled,"Legacy edits disabled");
     adjustImagePixels(pixels,{});require(pixels==unchanged,"Identity changed pixels");
     adjustImagePixels(pixels,{120});
     require(pixels[0]==0 && pixels[1]==255 && pixels[2]==0,"Hue did not rotate red to green");

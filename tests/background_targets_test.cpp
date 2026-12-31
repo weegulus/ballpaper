@@ -115,6 +115,8 @@ int main(int argc,char** argv) {
     const auto copied=exportBackgroundImage(source,"lockscreen",alive);
     check(bytes(copied)==bytes(source),"Unadjusted lock image was re-encoded");
     check(!fs::equivalent(copied,source),"Lock image must not alias the source");
+    saveImageAdjustments(source,{.hue=120,.enabled=false});
+    check(bytes(exportBackgroundImage(source,"lockscreen",alive))==bytes(source),"Disabled edits re-encoded the lock image");
     const auto truncatedSource=root/"truncated.png";
     std::ofstream(truncatedSource,std::ios::binary)<<bytes(source).substr(0,48);
     fails([&]{copyLockScreenPng(truncatedSource,root/"staged.png");});

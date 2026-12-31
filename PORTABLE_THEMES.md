@@ -35,19 +35,19 @@ The divider shows the actual saved dark variant on the left and light variant
 on the right. It does not blend colours. **Edit dark / Edit light** selects the
 variant being edited independently of the divider and application policy.
 
-Use **Pick colour** to open the colour plane and hue picker, or edit the hex field (`#RRGGBB` or `#RRGGBBAA`, Enter to
-commit). Hue, saturation, brightness and contrast adjustments can affect the
-selected role, its group (surfaces, accents or terminal), or the whole palette.
-Manual colour overrides take precedence over adjustments. **Reset role** removes
-that role's override and role adjustment; **Reset adjustment** clears the selected
-scope. **Undo / Redo** or Ctrl+Z / Ctrl+Y restore complete drafts, including both
+Use **Pick colour** to choose a swatch, or type a hex value (`#RRGGBB` or
+`#RRGGBBAA`) and press Enter. **Reset selected colour** removes the override
+and role adjustment. Existing group and palette adjustments still apply.
+**Text contrast** compares the selected colour with another role and offers to
+adjust the selected colour when the ratio falls below 4.5 to 1.
+**Undo / Redo** or Ctrl+Z / Ctrl+Y restore complete drafts, including both
 variants, with up to 64 in-memory states. Scheme changes retain adjustments and
 overrides for the same wallpaper. Loading another theme is also undoable.
 
 The contrast inspector calculates the selected foreground against the chosen
 background using linear-sRGB relative luminance, compositing foreground alpha.
-**Improve readability to 4.5 : 1** is an explicit edit towards black or white;
-it can make the role opaque. Import, generation and manual hex entry never run
+**Adjust selected colour to reach 4.5 : 1** moves the colour towards black or white.
+It can make the role opaque. Import, generation and manual hex entry never run
 this adjustment automatically.
 
 **Save theme / Save changes** stores the draft. **Import / save** saves named
@@ -65,8 +65,8 @@ Noctalia use its own automatic-mode rules. Preview selection does not change it.
 
 ## One-time Noctalia import
 
-Use **Import / save → Import Noctalia wallpaper themes**, **Import directory**
-or **Import bundle file**. No running Noctalia process is needed. Imports become
+Use **Import / save → Import from Noctalia**, **Choose folder…**
+or **Choose bundle…**. No running Noctalia process is needed. Imports become
 Ballpaper-owned copies; this is not automatic or bidirectional synchronisation.
 
 ```sh
@@ -207,7 +207,7 @@ types, collisions, missing assets, round trips and editor-independent following.
 
 `tests/theme_editor_ui.py` uses private XDG directories and a private headless
 Sway compositor. It exercises role selection, hex input, picker controls,
-adjustments, undo/redo, the comparison divider, 1280×900 and 720×540 layouts,
+contrast, undo/redo, the comparison divider, 1280×900 and 720×540 layouts,
 application colours, visual source choices, one-time import and wallpaper following
 with Noctalia/Hellwal disabled. It launches the nested build from outside the
 checkout without asset-path overrides. The `asset-paths` test covers nested,

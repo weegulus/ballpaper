@@ -11,7 +11,9 @@ struct ImageEffect {
 struct ImageAdjustments {
   int hue = 0, saturation = 100, brightness = 100, contrast = 100;
   std::vector<ImageEffect> effects;
+  bool enabled = true;  // Explicit edits and legacy files are active by default.
   bool operator==(const ImageAdjustments&) const = default;
+  bool changesPixels() const { return enabled && *this != ImageAdjustments{}; }
 };
 Json imageAdjustmentsJson(const ImageAdjustments& settings);
 ImageAdjustments parseImageAdjustments(const Json& data);

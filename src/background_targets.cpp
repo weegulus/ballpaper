@@ -176,7 +176,7 @@ PreparedBackground::PreparedBackground(const fs::path& source,const std::string&
     const auto staged=directory/"image.png";
     // Preserve the original bytes only for private lock images. Public login
     // images must still be rendered without the source's metadata.
-    if(target!="lockscreen" || edits!=ImageAdjustments{} || !copyLockScreenPng(source,staged))
+    if(target!="lockscreen" || edits.changesPixels() || !copyLockScreenPng(source,staged))
       exportAdjustedImage(mediaPoster(source,&alive),staged,edits);
     if(!alive)throw std::runtime_error("Background export cancelled");
   }catch(...){std::error_code error;fs::remove_all(directory,error);throw;}
