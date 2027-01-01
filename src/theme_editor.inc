@@ -1,9 +1,6 @@
 // Included in Picker: all edits stay in the draft until explicitly saved/applied.
-void rememberTheme(bool gesture = false) {
-  if (!gesture || !themeGesture)
-    themeHistory.remember(palette);
-  if (gesture)
-    themeGesture = true;
+void rememberTheme() {
+  themeHistory.remember(palette);
   paletteDraft = true;
 }
 std::string themeHex(const std::string &role, const std::string &variant) const {
@@ -240,26 +237,27 @@ void renderThemeInspector(float x, float y, float width) {
     auto it = std::ranges::find(roles, role);
     return it == roles.end() ? 0 : int(it - roles.begin());
   };
-  const bool roomy = width >= 450;
-  dropdownButton(x, y, roomy ? (width - 8) / 2 : width, labels, index(selectedThemeRole),
+  text(*root, x, y, "Colour to edit", 14, ink, width);
+  dropdownButton(x, y + 24, width, labels, index(selectedThemeRole),
                  [this, roles](int i) { selectThemeRole(roles[i], colorMode); });
   if (componentRoles.size() > 1) {
+    text(*root, x, y + 75, "Colours in the selected component", 12, muted, width);
     std::vector<std::string> names;
     for (const auto &role : componentRoles)
       names.push_back(themeRoleLabel(role));
-    dropdownButton(roomy ? x + (width + 8) / 2 : x, roomy ? y : y + 44, roomy ? (width - 8) / 2 : width,
-                   names,
-                   std::min(int(names.size() - 1), int(std::ranges::find(componentRoles, selectedThemeRole) -
-                                                       componentRoles.begin())),
+    const auto at = std::ranges::find(componentRoles, selectedThemeRole);
+    dropdownButton(x, y + 96, width, names, at == componentRoles.end() ? 0 : int(at - componentRoles.begin()),
                    [this](int i) {
+                     if (componentRoles[i] == contrastRole)
+                       contrastRole = selectedThemeRole;
                      selectedThemeRole = componentRoles[i];
                      editingRole.clear();
                      invalidate();
                    });
-  } else if (!roomy)
-    text(*root, x, y + 54, "Click a desktop element to inspect its colours", 11, muted, width);
-  if (roomy)
-    y -= 44;
+    y += 72;
+  }
+  text(*root, x, y + 73, "Hex colour", 12, muted, width);
+  y += 6;
   const auto value = themeHex(selectedThemeRole, colorMode);
   rect(*root, x, y + 90, 30, 30, themeColour(selectedThemeRole, colorMode), 5);
   fieldButton(
@@ -290,96 +288,36 @@ void renderThemeInspector(float x, float y, float width) {
                             : "Original colour") +
            std::string(" · ") + original,
        11, muted, width);
-  text(*root, x, y + 145, selectedThemeRole, 10, muted, width);
-  float cy = y + 168;
+  float cy = y + 152;
   if (themePickerOpen) {
-    auto hsv = hsvFromHex(value.substr(0, 7));
-    const float ch = 80;
-    for (int a = 0; a < 24; ++a)
-      for (int b = 0; b < 10; ++b)
-        rect(*root, x + a * width / 24, cy + b * ch / 10, width / 24 + 1, ch / 10 + 1,
-             rgbHex(std::stoul(hsvToHex({hsv.hue, a / 23.F, 1 - b / 9.F}).substr(1), nullptr, 16)));
-    rect(*root, x + hsv.saturation * (width - 6), cy + (1 - hsv.value) * (ch - 6), 6, 6, rgbHex(0xffffff), 3);
-    const float planeTop = cy - (scrollContent ? pageScroll : 0);
-    hit(x, cy, width, ch, [this, x, width, planeTop, ch, hsv] {
-      sliderDrag = [this, x, width, planeTop, ch, hsv](float pointer) {
-        rememberTheme(true);
-        auto c = hsv;
-        c.saturation = std::clamp((pointer - x) / width, 0.F, 1.F);
-        c.value = 1 - std::clamp((py - planeTop) / ch, 0.F, 1.F);
-        setPaletteRole(palette, selectedThemeRole, colorMode,
-                       hsvToHex(c) + themeHex(selectedThemeRole, colorMode).substr(7));
-        invalidate();
-      };
-      sliderDrag(px);
-    });
-    slider(x, cy + 85, width, hsv.hue * 360, 0, 359, 1, [this](float value) {
-      rememberTheme(true);
-      auto c = hsvFromHex(themeHex(selectedThemeRole, colorMode).substr(0, 7));
-      c.hue = value / 360;
-      setPaletteRole(palette, selectedThemeRole, colorMode,
-                     hsvToHex(c) + themeHex(selectedThemeRole, colorMode).substr(7));
-    });
-    cy += 123;
-  }
-  text(*root, x, cy, "Adjust", 12, ink, 50);
-  const std::vector<std::string> scopes{"This role", "Group", "All colours"};
-  for (int i = 0; i < 3; ++i) {
-    auto id = i == 0 ? "role" : i == 1 ? "group" : "all";
-    button(
-        x + 50 + i * (width - 50) / 3, cy - 5, (width - 56) / 3, scopes[i],
-        [this, id] {
-          themeScope = id;
+    // Discrete shades keep the picker slider-free. The hex field accepts exact colours.
+    for (int row = 0; row < 5; ++row) {
+      for (int col = 0; col < 13; ++col) {
+        const float step = row / 4.F;
+        const auto hex = col == 12 ? hsvToHex({0, 0, 1 - step})
+                                   : hsvToHex({col / 12.F, std::min(1.F, .25F + step * 1.5F),
+                                               std::min(1.F, 1.7F - step * 1.4F)});
+        const float sx = x + col * width / 13, sy = cy + row * 24;
+        rect(*root, sx, sy, width / 13 - 2, 22, rgbHex(std::stoul(hex.substr(1), nullptr, 16)), 3);
+        hit(sx, sy, width / 13, 24, [this, hex] {
+          rememberTheme();
+          editingRole.clear();
+          setPaletteRole(palette, selectedThemeRole, colorMode,
+                         hex + themeHex(selectedThemeRole, colorMode).substr(7));
           invalidate();
-        },
-        themeScope == id, 26);
-  }
-  const std::string scope = themeScope == "all"     ? "all"
-                            : themeScope == "group" ? "group:" + themeRoleGroup(selectedThemeRole)
-                                                    : "role:" + selectedThemeRole;
-  const auto values =
-      palette["theme"]["adjustments"].value(colorMode, Json::object()).value(scope, Json::object());
-  const std::array<std::string, 4> fields{"hue", "saturation", "brightness", "contrast"};
-  const float cell = (width - 18) / 2;
-  for (int i = 0; i < 4; ++i) {
-    const auto field = fields[i];
-    const auto v = values.value(field, field == "hue" ? 0.F : 100.F);
-    const float a = x + (i % 2) * (cell + 18), b = cy + 32 + (i / 2) * 51;
-    auto title = field;
-    title[0] = std::toupper(title[0]);
-    text(*root, a, b, title + " " + std::to_string(int(v)) + (field == "hue" ? "°" : "%"), 11, ink, cell);
-    slider(
-        a, b + 15, cell, v, field == "hue" ? -180 : 0, field == "hue" ? 180 : 200, 1,
-        [this, field, scope](float v) {
-          rememberTheme(true);
-          auto settings =
-              palette["theme"]["adjustments"].value(colorMode, Json::object()).value(scope, Json::object());
-          settings[field] = v;
-          setThemeAdjustment(palette, colorMode, scope, settings);
         });
+      }
+    }
+    cy += 128;
   }
-  button(
-      x, cy + 139, cell, "Reset role",
-      [this] {
-        rememberTheme();
-        resetThemeRole(palette, colorMode, selectedThemeRole);
-        invalidate();
-      },
-      false, 28);
-  button(
-      x + cell + 18, cy + 139, cell, "Reset adjustment",
-      [this, scope] {
-        rememberTheme();
-        resetThemeAdjustments(palette, colorMode, scope);
-        invalidate();
-      },
-      false, 28);
-  text(*root, x, cy + 175,
-       manual ? "Reset this override to let adjustments affect it."
-              : "Adjustments: " + (themeScope == "group" ? themeRoleGroup(selectedThemeRole)
-                                   : themeScope == "all" ? "all colours"
-                                                         : themeRoleLabel(selectedThemeRole)),
-       10, muted, width);
+  button(x, cy, width, "Reset selected colour", [this] {
+    rememberTheme();
+    editingRole.clear();
+    resetThemeRole(palette, colorMode, selectedThemeRole);
+    invalidate();
+  }, false, 30);
+  text(*root, x, cy + 52, "Text contrast", 15, ink, width);
+  text(*root, x, cy + 78, "Compare " + themeRoleLabel(selectedThemeRole) + " against", 12, muted, width);
   if (!palette["colors"].contains(contrastRole))
     contrastRole = "surface";
   const auto ratio =
@@ -387,15 +325,22 @@ void renderThemeInspector(float x, float y, float width) {
   char reading[80];
   std::snprintf(reading, sizeof(reading), "Contrast %.2f : 1 · %s", ratio,
                 ratio >= 4.5 ? "AA text passes" : "Below AA text");
-  text(*root, x, cy + 202, reading, 12, ink, width);
-  dropdownButton(x, cy + 224, width, labels, index(contrastRole), [this, roles](int i) {
+  text(*root, x, cy + 148, reading, 12, ink, width);
+  dropdownButton(x, cy + 100, width, labels, index(contrastRole), [this, roles](int i) {
     contrastRole = roles[i];
     invalidate();
   });
+  if (contrastRole == selectedThemeRole) {
+    text(*root, x, cy + 174, "Choose a different colour to compare.", 12, muted, width);
+    return;
+  }
+  if (ratio >= 4.5)
+    return;
   button(
-      x, cy + 270, width, "Improve readability to 4.5 : 1",
+      x, cy + 174, width, "Adjust selected colour to reach 4.5 : 1",
       [this] {
         rememberTheme();
+        editingRole.clear();
         improveThemeContrast(palette, colorMode, selectedThemeRole, contrastRole);
         invalidate();
       },
@@ -606,6 +551,28 @@ void renderThemeSources(float left, float area, float h) {
   }
   endScroll();
 }
+void saveThemeCopy(bool replace = false) {
+  try {
+    if (palette.empty())
+      throw std::runtime_error("Load or generate a theme first");
+    if (!replace && namedPaletteExists(themeName)) {
+      openDialog({"Replace saved theme?", "A theme with this name already exists. Replace it?", {
+        {"Cancel", 92, ButtonTone::Normal, {}},
+        {"Replace", 100, ButtonTone::Danger, [this] { saveThemeCopy(true); }}
+      }, {}});
+      return;
+    }
+    saveNamedPalette(themeName, palette);
+    namedPalettes = listNamedPalettes().get<std::vector<std::string>>();
+    themeCatalogKey.clear();
+    editingThemeName = false;
+    status = "Saved: " + themeName;
+  } catch (const std::exception &e) {
+    status = e.what();
+  }
+  invalidate();
+}
+static constexpr float themeImportTop = 538;
 void renderThemeEditor(float left, float area, float /*w*/, float h) {
   const std::vector<std::string> views{"Editor", "Generate", "Library"};
   const std::vector<std::string> labels{"Desktop", "Choose colours", "Import / save"};
@@ -636,10 +603,11 @@ void renderThemeEditor(float left, float area, float /*w*/, float h) {
                     : "Choose colours to start building your desktop theme.",
            15, ink, area);
     } else {
+      const float inspectorHeight = 374 + (componentRoles.size() > 1 ? 72 : 0) + (themePickerOpen ? 128 : 0);
       const bool wide = area >= 820;
       if (!wide) {
         if (themeCompactInspector) {
-          beginScroll(176, h - 112, 220 + 436 + (themePickerOpen ? 123 : 0));
+          beginScroll(176, h - 112, 220 + inspectorHeight);
           button(
               left, 178, 150, "← Desktop preview",
               [this] {
@@ -754,7 +722,7 @@ void renderThemeEditor(float left, float area, float /*w*/, float h) {
         const float ph = std::clamp(h - 520.F, 160.F, 540.F);
         desktopThemePreview(left, 312, pw, ph);
         text(*root, left, 322 + ph, "Click a component to edit its colours", 11, muted, pw);
-        beginScroll(252, h - 112, 254 + 480 + (themePickerOpen ? 123 : 0));
+        beginScroll(252, h - 112, 254 + inspectorHeight);
         renderThemeInspector(left + pw + 20, 254, 316);
         endScroll();
         const float y = ph + 358;
@@ -778,63 +746,20 @@ void renderThemeEditor(float left, float area, float /*w*/, float h) {
     renderThemeSources(left, area, h);
   } else {
     beginScroll(176, h - 112, 1100 + themeImportReport.value("issues", Json::array()).size() * 68);
-    text(*root, left, 184, "Noctalia import / export", 19, ink, area);
-    text(*root, left, 214, "Copy saved wallpaper themes and associations. No running Noctalia required.", 12, muted, area);
-    button(left, 244, area, "Import Noctalia wallpaper themes", [this] { importThemeUI({}); });
-    button(left, 292, (area - 8) / 2, "Import directory…", [this] {
-      choose("Import Noctalia configuration or theme bundle", true, false,
-             [this](const auto &paths) { importThemeUI({.source = paths.front()}); });
-    });
-    button(left + (area + 8) / 2, 292, (area - 8) / 2, "Import bundle file…", [this] {
-      choose(
-          "Import theme bundle", false, false,
-          [this](const auto &paths) { importThemeUI({.source = paths.front()}); }, FileKind::ThemeBundle);
-    });
-    button(left, 340, area, "Export themes to directory…", [this] {
-      choose("Export portable themes and Noctalia palettes", true, false, [this](const auto &paths) {
-        const auto path = paths.front();
-        work([this, path] {
-          auto report = exportNoctaliaThemes(path, &alive);
-          writeState(path / "export-report.json", report);
-          return "Exported to " + path.string() + " · " + std::to_string(report["issues"].size()) +
-                 " issues (export-report.json)";
-        });
-      });
-    });
-    button(left, 388, area, "Relocate imported wallpaper folder…", [this] {
-      choose("Choose the old wallpaper folder", true, false, [this](const auto &old) {
-        const auto from = old.front();
-        choose("Choose the new wallpaper folder", true, false, [this, from](const auto &next) {
-          const auto to = next.front();
-          work([from, to] {
-            return "Relocated " + std::to_string(relocateThemeAssociations(from, to).size()) +
-                   " associations.";
-          });
-        });
-      });
-    });
-    text(*root, left, 450, "Keep your theme", 20, ink, area);
-    themeSourceSummary(left, 486, area);
-    fieldButton(left, 582, area - 100, themeName + (editingThemeName ? "│" : ""), [this] {
+    const float half = (area - 8) / 2;
+    text(*root, left, 184, "Save a copy", 18, ink, area);
+    themeSourceSummary(left, 216, area);
+    text(*root, left, 296, "Theme name", 12, muted, area);
+    fieldButton(left, 318, area - 144, themeName + (editingThemeName ? "│" : ""), [this] {
+      themePathField.clear();
       editingThemeName = true;
       replaceInput = true;
       editingRole.clear();
       invalidate();
     }, editingThemeName);
-    primaryButton(left + area - 92, 582, 92, "Save named", [this] {
-      try {
-        if (palette.empty())
-          throw std::runtime_error("Load or generate a theme first");
-        saveNamedPalette(themeName, palette);
-        namedPalettes = listNamedPalettes().get<std::vector<std::string>>();
-        editingThemeName = false;
-        status = "Saved: " + themeName;
-      } catch (const std::exception &e) {
-        status = e.what();
-      }
-      invalidate();
-    });
-    button(left, 632, area, "Associate with selected wallpaper", [this] {
+    primaryButton(left + area - 136, 318, 136, "Save a copy", [this] { saveThemeCopy(); });
+    text(*root, left, 376, "Restore this theme when applying the selected wallpaper", 12, muted, area);
+    secondaryButton(left, 398, area, "Link theme to wallpaper", [this] {
       try {
         if (palette.empty() || filtered.empty())
           throw std::runtime_error("Choose a wallpaper and theme first");
@@ -850,22 +775,56 @@ void renderThemeEditor(float left, float area, float /*w*/, float h) {
       }
       invalidate();
     });
-    paragraph(left, 686,
-              "Missing assets and conflicts are retained and reported. Export preserves all roles in the "
-              "portable bundle; Noctalia derives some shell roles from its fixed palette inputs.",
-              area, 12, 4);
     if (!palette.empty()) {
-      text(*root, left, 780, "Apply policy (independent of preview)", 12, muted, area);
+      text(*root, left, 452, "Appearance when applied", 12, muted, area);
       const std::vector<std::string> modes{"dark", "light", "auto"};
       const auto policy = palette["theme"].value("mode_policy", "dark");
       auto at = std::ranges::find(modes, policy);
-      dropdownButton(left, 806, area, modes, int(at - modes.begin()), [this, modes](int i) {
+      dropdownButton(left, 474, area, modes, int(at - modes.begin()), [this, modes](int i) {
         rememberTheme();
         setThemePolicy(palette, modes[i]);
         invalidate();
       });
     }
-    text(*root, left, 864, "Relocate missing folders (absolute paths)", 12, muted, area);
+    text(*root, left, themeImportTop, "Import themes", 18, ink, area);
+    text(*root, left, 568, "Use your local Noctalia settings or choose a folder or bundle.", 12, muted, area);
+    button(left, 592, area, "Import from Noctalia", [this] { importThemeUI({}); });
+    secondaryButton(left, 638, half, "Choose folder…", [this] {
+      choose("Import Noctalia configuration or theme bundle", true, false,
+             [this](const auto &paths) { importThemeUI({.source = paths.front()}); });
+    });
+    secondaryButton(left + half + 8, 638, half, "Choose bundle…", [this] {
+      choose(
+          "Import theme bundle", false, false,
+          [this](const auto &paths) { importThemeUI({.source = paths.front()}); }, FileKind::ThemeBundle);
+    });
+    text(*root, left, 702, "Export themes", 18, ink, half);
+    text(*root, left, 730, "Portable bundle and Noctalia palettes", 12, muted, half);
+    secondaryButton(left + half + 8, 706, half, "Export to folder…", [this] {
+      choose("Export portable themes and Noctalia palettes", true, false, [this](const auto &paths) {
+        const auto path = paths.front();
+        work([this, path] {
+          auto report = exportNoctaliaThemes(path, &alive);
+          writeState(path / "export-report.json", report);
+          return "Exported to " + path.string() + " · " + std::to_string(report["issues"].size()) +
+                 " issues (export-report.json)";
+        });
+      });
+    });
+    text(*root, left, 780, "Repair wallpaper links", 18, ink, area);
+    text(*root, left, 810, "Choose the old and new folders or enter their absolute paths below.", 12, muted, area);
+    secondaryButton(left, 838, area, "Choose folders…", [this] {
+      choose("Choose the old wallpaper folder", true, false, [this](const auto &old) {
+        const auto from = old.front();
+        choose("Choose the new wallpaper folder", true, false, [this, from](const auto &next) {
+          const auto to = next.front();
+          work([from, to] {
+            return "Relocated " + std::to_string(relocateThemeAssociations(from, to).size()) +
+                   " associations.";
+          });
+        });
+      });
+    });
     fieldButton(left, 892, area,
            relocationFrom.empty() ? "Old folder path…"
                                   : relocationFrom + (themePathField == "from" ? "│" : ""),
@@ -885,7 +844,7 @@ void renderThemeEditor(float left, float area, float /*w*/, float h) {
              editingRole.clear();
              invalidate();
            }, themePathField == "to");
-    button(left, 984, area, "Relocate associations", [this] {
+    secondaryButton(left + half + 8, 984, half, "Update links", [this] {
       const auto from = relocationFrom, to = relocationTo;
       if (from.empty() || to.empty()) {
         status = "Enter both folder paths.";
@@ -904,10 +863,10 @@ void renderThemeEditor(float left, float area, float /*w*/, float h) {
     endScroll();
   }
   text(*root, left, h - 96, status, 12, muted, area);
-  primaryButton(left, h - 60, (area - 8) / 2, paletteDraft ? "Save changes" : "Save theme",
+  primaryButton(left + (area + 8) / 2, h - 60, (area - 8) / 2, paletteDraft ? "Save changes" : "Save theme",
          [this] { saveColors(false); });
   button(
-      left + (area + 8) / 2, h - 60, (area - 8) / 2, "Theme updates",
+      left, h - 60, (area - 8) / 2, "Theme updates",
       [this] {
         themeTargetsPage = true;
         editingRole.clear();

@@ -21,6 +21,7 @@ std::optional<Json> loadWallpaperPalette(const fs::path& wallpaper) {
   const auto value=readSettings(path);if((value.value("version",0)!=1 && value.value("version",0)!=2) || value.at("wallpaper")!=source)throw std::runtime_error("Invalid wallpaper palette profile");
   auto palette=upgradeTheme(value.at("palette"));palette["wallpaper"]=source;if(value.value("version",0)==1)saveWallpaperPalette(wallpaper,palette);return palette;
 }
+bool namedPaletteExists(const std::string& name) { return fs::exists(named(name)); }
 void saveNamedPalette(const std::string& name,const Json& palette){validatePalette(palette);writeSettings(named(name),{{"version",2},{"name",name},{"palette",upgradeTheme(palette)}});}
 Json loadNamedPalette(const std::string& name) {
   const auto value=readSettings(named(name));if((value.value("version",0)!=1 && value.value("version",0)!=2) || value.at("name")!=name)throw std::runtime_error("Palette not found: "+name);

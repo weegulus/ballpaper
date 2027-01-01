@@ -21,6 +21,11 @@ def pixel(x,y):
     raw=sp.check_output(['grim','-o','HEADLESS-1','-t','ppm','-'],env=env).split(b'\n',3)[3]
     return tuple(raw[(y*1280+x)*3:(y*1280+x)*3+3])
 def shot(name):time.sleep(.3);sp.run(['grim','-o','HEADLESS-1',str(ARTIFACTS/(name+'.png'))],env=env,check=True)
+def luminance(hex_value):
+    channels = [int(hex_value[i:i+2], 16) / 255 for i in (1, 3, 5)]
+    linear = [c/12.92 if c <= 0.04045 else ((c+0.055)/1.055)**2.4 for c in channels]
+    return sum(c*w for c,w in zip(linear, (0.2126, 0.7152, 0.0722)))
+
 def save():
     path=ARTIFACTS/'state/ballpaper/palette.json';before=path.stat().st_mtime_ns
     keys('-M','ctrl','s','-m','ctrl')
@@ -33,29 +38,37 @@ try:
     conf=ARTIFACTS/'sway.conf';conf.write_text('output HEADLESS-1 mode 1280x900\nseat seat0 fallback true\ndefault_border none\nfocus_follows_mouse no\n')
     start(['sway','-c',str(conf)],env,'sway');env['WAYLAND_DISPLAY']=wait_for(lambda:next((p.name for p in RUNTIME.glob('wayland-*') if p.is_socket()),None),'No compositor');env['SWAYSOCK']=str(next(RUNTIME.glob('sway-ipc.*.sock')))
     os.chdir('/tmp') # Asset resolution cannot depend on the launch directory.
-    app=start([str(BIN/'ballpaper'),'--windowed','--directory',str(LIBRARY)],env,'editor');time.sleep(.8)
+    app=start([str(BIN/'ballpaper'),'--windowed','--directory',str(LIBRARY)],env,'editor')
+    wait_for(lambda:b'"ballpaper"' in sp.check_output(['swaymsg','-t','get_tree','-r'],env=env),'Editor window did not open')
     sp.run(['swaymsg','[app_id="ballpaper"] floating enable, resize set width 1280 px height 900 px, move position 0 px 0 px'],env=env,check=True,stdout=sp.DEVNULL)
     pointer=sp.Popen([str(BIN/'pointer-test-driver'),'HEADLESS-1'],env=env,stdin=sp.PIPE,stdout=sp.PIPE,text=True,start_new_session=True);processes.append(pointer);assert pointer.stdout.readline().strip()=='ready'
-    keys('c');shot('theme-comparison')
+    time.sleep(.5);click(90,338);shot('theme-comparison')
     assert app.poll() is None, 'Nested build failed to resolve its assets'
     click(465,515);shot('theme-selected-role')
-    click(1050,359);keys('#123456','-k','Return');save()
+    click(1050,437);keys('#123456','-k','Return');save()
     edited=ctl('colors','show');assert edited['colors']['primary']['dark']['color']=='#123456',edited['theme']['overrides']
     assert edited['colors']['primary']['light']==original['colors']['primary']['light']
     # Divider changes only comparison; it must not write a mode or blend either saved variant.
     point('move 565 500 1280 900');point('down');point('move 220 500 1280 900');point('up');shot('theme-light-preview')
-    click(465,515);click(1050,359);keys('#abcdef','-k','Return');save()
+    click(465,515);click(1050,437);keys('#abcdef','-k','Return');save()
     both=ctl('colors','show');assert both['colors']['primary']['dark']['color']=='#123456' and both['colors']['primary']['light']['color']=='#abcdef'
     assert both['theme']['mode_policy']==original['theme']['mode_policy']=='dark'
     keys('-M','ctrl','z','-m','ctrl');save();assert ctl('colors','show')['colors']['primary']['light']==original['colors']['primary']['light']
     keys('-M','ctrl','y','-m','ctrl');save();assert ctl('colors','show')['colors']['primary']['light']['color']=='#abcdef'
-    # The two-column adjustments and colour picker operate on the actual selected role.
-    click(1000,575);save();assert 'primary' not in ctl('colors','show')['theme']['overrides']['light']
-    click(1200,359);shot('theme-colour-picker');click(1050,460);save()
+    # Reset and the swatch picker operate on the actual selected role.
+    click(1000,497);save();assert 'primary' not in ctl('colors','show')['theme']['overrides']['light']
+    click(1200,437);shot('theme-colour-picker');click(1050,530);save()
     assert ctl('colors','show')['theme']['overrides']['light']['primary']!='#abcdef'
-    click(1200,359);click(1200,429);click(1045,483);save()
-    assert ctl('colors','show')['theme']['adjustments']['light']['all']['hue']>0
-    shot('theme-adjustment')
+    click(1200,437)
+    # Start with identical colours. An active hex draft must not undo the contrast fix.
+    background=ctl('colors','show')['colors']['on_primary']['light']['color']
+    click(1050,437);keys(background,'-k','Return')
+    click(1050,437);click(1050,673);keys('-k','Return');save()
+    colours=ctl('colors','show')['colors']
+    assert colours['on_primary']['light']['color']==background
+    low,high=sorted(map(luminance,(background,colours['primary']['light']['color'])))
+    assert (high+.05)/(low+.05)>=4.5, 'Contrast adjustment did not reach AA'
+    shot('theme-contrast')
     ctl('colors','mode','light');ctl('colors','apply','ballpaper')
     applied=ctl('colors','show')['colors']['surface']['light']['color'];expected=tuple(int(applied[i:i+2],16) for i in (1,3,5))
     wait_for(lambda:pixel(900,247)==expected,'Applying Ballpaper theme did not recolour the open window')
@@ -70,11 +83,18 @@ try:
     click(720,146);click(720,193);time.sleep(1);shot('theme-builtin-choices')
     click(340,330);save();assert ctl('colors','show')['theme']['source']['kind']=='builtin'
     shot('theme-builtin-source')
-    click(1090,146);click(500,600);keys('-M','ctrl','a','-m','ctrl','UI theme','-k','Return');click(1200,600)
+    click(1090,146);shot("theme-import-save");click(500,336);keys('-M','ctrl','a','-m','ctrl','UI theme','-k','Return');click(1160,336)
     wait_for(lambda:'UI theme' in ctl('palettes','list'),'Named theme UI did not save')
+    # A second save needs explicit confirmation before overwriting the original.
+    saved_file=next((ARTIFACTS/'config/ballpaper/palettes').glob('*.toml'))
+    modified=saved_file.stat().st_mtime_ns
+    click(1160,336);shot('theme-confirm-replace')
+    assert saved_file.stat().st_mtime_ns==modified, 'Overwrote named theme without confirmation'
+    click(800,493)
+    wait_for(lambda:saved_file.stat().st_mtime_ns!=modified,'Confirmed replacement failed')
     installed=ARTIFACTS/'config/noctalia';installed.mkdir(parents=True,exist_ok=True)
     write_data(installed/'test.toml',dict(wallpaper=dict(favorite=[dict(path=str(source),palette_source='builtin',builtin_palette=ctl('colors','builtins')[0],theme_mode='auto')])))
-    click(500,263)
+    click(500,610)
     wait_for(lambda:len(ctl('colors','associations')['associations'])==1,'UI installation import did not complete')
     shot('theme-library-import')
     click(720,146);click(1100,193);time.sleep(1);shot('theme-saved-choices')
@@ -87,10 +107,11 @@ try:
     click(450,308);assert not ctl('colors','targets')['follow_wallpaper']
     sp.run(['swaymsg','[app_id="ballpaper"] resize set width 720 px height 540 px, move position 0 px 0 px'],env=env,check=True,stdout=sp.DEVNULL)
     shot('automatic-colours-compact');keys('-k','Page_Down');shot('automatic-colours-compact-scrolled')
-    click(270,99);click(380,146)
+    click(580,400);shot('theme-compact-import-shortcut')
+    click(270,99);click(290,146)
     sp.run(['swaymsg','[app_id="ballpaper"] resize set width 720 px height 540 px, move position 0 px 0 px'],env=env,check=True,stdout=sp.DEVNULL);shot('theme-compact-preview')
     click(600,235);shot('theme-compact-inspector')
-    keys('-k','Page_Down');shot('theme-compact-adjustments')
+    keys('-k','Page_Down');shot('theme-compact-contrast')
     assert app.poll() is None and not (ARTIFACTS/'helper-calls').exists()
     # CLI-only association restoration; editor is closed throughout.
     stop(app);ctl('palettes','bind',source);saved=ctl('colors','show');ctl('colors','targets','none');ctl('colors','follow','off')
